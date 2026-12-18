@@ -7,7 +7,347 @@
     <atom:link href="https://tuxpeople.github.io/forked-vulnfeed/feed.xml" rel="self"/>
     <docs>http://www.rssboard.org/rss-specification</docs>
     <generator>python-feedgen</generator>
-    <lastBuildDate>Thu, 17 Dec 2026 10:51:07 +0000</lastBuildDate>
+    <lastBuildDate>Fri, 18 Dec 2026 10:25:13 +0000</lastBuildDate>
+    <item>
+      <title>[HIGH] opencontainers/runc — tmpcopyup follows symlinks, letting a container sharing a volume read and write host files (CVE-2026-151720)</title>
+      <link>https://github.com/opencontainers/runc/security/advisories/GHSA-xvf6-j2xc-68w3</link>
+      <description>CVE-2026-151720 · CVSS 7.3 (CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:A/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H) · CWE-61, CWE-363
+
+Affected:
+- go/github.com/opencontainers/runc &gt;= 1.0.0-rc3, &lt;= 1.4.4 (patched: 1.4.5)
+- go/github.com/opencontainers/runc &gt;= 1.5.0-rc.1, &lt;= 1.5.3 (patched: 1.5.4)
+- go/github.com/opencontainers/runc &gt;= 1.6.0-rc.1, &lt;= 1.6.0 (patched: 1.6.1)
+
+---
+
+### Summary
+
+The `tmpcopyup` mount option copies the mountpoint's existing contents using a path-based tree walk that follows symlinks. A container sharing a writable volume with another container can race this copy and make runc, running as host root, read host files into the new container or create and overwrite a host file.
+
+### Impact
+
+Only containers with a tmpfs mount using the `tmpcopyup` option are affected. Whether it is used depends on the higher-level tool:
+
+- Podman: used by default for `--tmpfs` and `--mount type=tmpfs`, for the tmpfs mounts added by `--read-only`, and in systemd mode.
+- CRI-O (including when used with Kubernetes): used for containers running systemd, and when `read_only = true` is set in `crio.conf`.
+- Buildah: only if requested, with `RUN --mount=type=tmpfs,tmpcopyup`.
+- Docker, containerd (including when used with Kubernetes), nerdctl, and BuildKit do not use it.
+
+Podman, CRI-O, and Buildah are only affected by this issue when configured to use runc. crun has a similar but separate issue in its implementation of `tmpcopyup`, see CVE-2026-133553 (GHSA-pr58-cg48-f76c).
+
+runc copies the old contents of the mountpoint before `pivot_root`, while `/` is still the host root. The copy follows symlinks, so:
+
+- Host read: a directory swapped for a symlink during the walk makes runc copy host files into the new container's tmpfs. To obtain the data, the attacker also needs access to the new container.
+- Host write: runc recreates symlinks in a staging tmpfs and creates regular files with `os.Create` and `os.Chmod`, which follow symlinks. A name listed twice (first as a symlink, then as a regular file) can make runc write the container's content and mode to the symlink's target on the host.
+
+The attacker needs code in one container that can write to the directory holding another container's `tmpcopyup` mountpoint, for example a shared volume. Both attacks are races; a failed attempt at most makes the second container fail to start, so the attack can be retried whenever such a container is started. It only involves ordinary file operations in the shared volume, so no additional capabilities or host mounts should be needed.
+
+The worst-case impact is creating or overwriting arbitrary host files with attacker-chosen content and mode, which could lead to code execution on the host.
+
+### Affected versions
+
+runc 1.0.0-rc3 to 1.4.4, 1.5.0-rc.1 to 1.5.3, and 1.6.0-rc.1 to 1.6.0.
+
+`doTmpfsCopyUp` in `libcontainer/rootfs_linux.go` uses the vendored `fileutils.CopyDirectory`. The path-based copy was introduced by c7406f707524 ("Support copyup mount extension for tmpfs mounts", 2016), first released in v1.0.0-rc3.
+
+### Patches
+
+Fixed in runc 1.4.5, 1.5.4, and 1.6.1. As per the [support policy](https://github.com/opencontainers/runc/blob/main/RELEASES.md), runc 1.3.x and earlier are no longer supported and will not be patched.
+
+The issue is fixed by the following patches, which need to be backported together (the second one relies on the first one):
+
+- "libct: do not look up the mountpoint path after mount"
+- "tmpcopyup: copy the mountpoint via fds, drop fileutils"
+
+| Branch | Commits |
+|---|---|
+| main | [2c3b7c39](https://github.com/opencontainers/runc/commit/2c3b7c3989701a6826f2ab0c4d3cb383b1bb9884), [a29367bb](https://github.com/opencontainers/runc/commit/a29367bb64dd109b6a98db3aede3833d90768d1e) |
+| release-1.6 | [56f6c6e5](https://github.com/opencontainers/runc/commit/56f6c6e5af0e8f06967efee81fa04d7ee84177c1), [6f69d2d5](https://github.com/opencontainers/runc/commit/6f69d2d58e7ca68e500f34c3d1845f41f08f62b3) |
+| release-1.5 | [710aeefb](https://github.com/opencontainers/runc/commit/710aeefbd83ebf827a2fbaeead933964789da16b), [a6bd3b44](https://github.com/opencontainers/runc/commit/a6bd3b4494504227c4419728128ccf3e9eb5dce2) |
+| release-1.4 | [7dcfb898](https://github.com/opencontainers/runc/commit/7dcfb898bc43aa16648cb324d0f5202c2a2d7f91), [5a6b7fed](https://github.com/opencontainers/runc/commit/5a6b7feddce58168592cd6469e768f6e1338f70a) |
+
+### Workarounds
+
+- Do not use `tmpcopyup` for mountpoints inside volumes shared with other containers. With Podman, where it is the default for `--tmpfs`, add the `notmpcopyup` option, for example `--tmpfs /data/sub:notmpcopyup`.
+- Do not share writable volumes with untrusted containers, including those started from untrusted images.
+- Use user namespaces (with the host root user not mapped into the container) or rootless containers. This does not fix the issue, but limits the access to host files to what the mapped user has.
+
+### References
+
+- Related: GHSA-9493-h29p-rfm2 (CVE-2025-31133), GHSA-xr7r-f8xq-vfvv (CVE-2024-21626), CVE-2021-30465 (GHSA-c3xm-pvg7-gh7r).
+
+### Credit
+
+Found by Anthropic's OSS Scanner (ANT-2026-D3J5KYWE, scan runc-20261116-004).
+</description>
+      <guid isPermaLink="false">GHSA-xvf6-j2xc-68w3</guid>
+      <category>HIGH</category>
+      <category>opencontainers/runc</category>
+      <pubDate>Fri, 18 Dec 2026 06:46:35 +0000</pubDate>
+    </item>
+    <item>
+      <title>[HIGH] rancher/fleet — Agent-controlled cluster status allows access to Secrets on the Fleet management cluster (CVE-2026-144838)</title>
+      <link>https://github.com/rancher/fleet/security/advisories/GHSA-4f2x-g5vm-q6x9</link>
+      <description>CVE-2026-144838 · CVSS 8.4 (CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:L/VA:H/SC:H/SI:N/SA:N) · CWE-639, CWE-863
+
+Affected:
+- go/github.com/rancher/fleet &gt;=v0.17.0, &lt;=v0.17.0 (patched: v0.17.1)
+- go/github.com/rancher/fleet &gt;=v0.16.0, &lt;=v0.16.4 (patched: v0.16.5)
+- go/github.com/rancher/fleet &gt;=v0.15.0, &lt;=v0.15.9 (patched: v0.15.10)
+- go/github.com/rancher/fleet &gt;=v0.14.0, &lt;=v0.14.13 (patched: v0.14.14)
+- go/github.com/rancher/fleet &gt;=v0.13.0, &lt;=v0.13.18 (patched: v0.13.19)
+
+---
+
+### Impact&#13;
+&#13;
+A security vulnerability was discovered in Fleet's handling of a managed cluster's status. Fleet treated the management namespace recorded in a `Cluster` resource's status as authoritative once it was set, although the agent of a registered cluster is allowed to update its own cluster's status. Fleet uses this namespace to grant the agent's service account its permissions during registration, to place the cluster's `BundleDeployment` resources, and to tell the agent where to read them from.&#13;
+&#13;
+An actor who controls one registered downstream cluster, and therefore the credentials Fleet issued to that cluster's agent, could have Fleet grant the agent read access to Secrets with known names in another namespace of the Fleet management cluster. Some Secrets have predictable names, including Secrets that hold administrative credentials. The namespace is not limited to Fleet cluster namespaces or to the Fleet workspace of the actor's cluster.&#13;
+&#13;
+In Rancher, this can lead to a full compromise of the Rancher management (`local`) cluster and of the downstream clusters that Rancher manages, because Secrets stored on the management cluster include credentials with administrative access to those clusters. In standalone Fleet, the impact depends on which Secrets the Fleet management cluster holds, and it extends to any system those Secrets grant access to.&#13;
+&#13;
+In addition, the actor could list `BundleDeployment` resources in the chosen namespace and change their reported status, which can hide or misreport the deployment state of another cluster. On Fleet v0.14 and later, deleting the affected Fleet `Cluster` also deletes the namespace that its status points to, which can remove an unrelated namespace and its contents from the management cluster. In Rancher, the actor can trigger this by deleting their own cluster.&#13;
+&#13;
+No compromise of the Rancher management cluster, of any Rancher user account, or of another downstream cluster is required, and no user interaction is involved. This vulnerability is present in the default configuration and does not depend on any opt-in feature.&#13;
+&#13;
+**Note:**&#13;
+&#13;
+- The actor must control a cluster that is registered with Fleet, that is, hold the credentials Fleet issued to that cluster's agent. Installations in which everyone who has administrative access to a registered cluster, or can register one, is also trusted with administrative access to the Fleet management cluster are not exposed to a privilege escalation.&#13;
+- In Rancher, every user with the default `user` global role can register a cluster: such a user can import a cluster they control, such as a local k3d or kind cluster, and Rancher registers it with Fleet.&#13;
+- In standalone Fleet, everyone who holds a cluster registration token can register a cluster.&#13;
+- Fleet workspaces, Fleet `Policy` resources and downstream service accounts do not limit the issue, because the actor uses the credentials of the agent itself.&#13;
+&#13;
+This issue is distinct from, and not addressed by, the cluster identity binding introduced for CVE-2026-104615 (GHSA-gx8v-2929-9q95). That fix bound a cluster to its registration token, but not to its Fleet management namespace.&#13;
+&#13;
+### Patches&#13;
+&#13;
+Fleet no longer trusts the management namespace recorded in a cluster's status. The namespace is now computed from the cluster's own namespace and name wherever Fleet uses it, and the value in the status is overwritten with the computed one, so a namespace set through an agent-initiated status update is no longer used. Registration, bundle deployment placement and cluster cleanup all use the computed namespace.&#13;
+&#13;
+The computed namespace is the same one Fleet has always assigned to a cluster, so no configuration change is needed, and existing cluster namespaces and `BundleDeployment` resources are kept as they are.&#13;
+&#13;
+Patched versions of Fleet include releases v0.17.1, v0.16.5, v0.15.10, v0.14.14, and v0.13.19.&#13;
+&#13;
+Patched versions of Rancher include releases v2.16.1, v2.15.5, v2.14.9, v2.13.13, and v2.12.17.&#13;
+&#13;
+#### Actions after upgrading&#13;
+&#13;
+Upgrading prevents further exploitation, but it does not revoke access that was granted before the upgrade, and it does not invalidate credentials that may already have been read.&#13;
+&#13;
+To check for evidence of exploitation, run the following command against the management cluster after upgrading. It lists every service account that Fleet created for an agent registration outside the namespace Fleet now assigns to its cluster. Each one was created through this issue. An empty result does not rule out exploitation, because any later registration of the same agent removes these service accounts. Run the command before registering any agent again as described below, and keep its output.&#13;
+&#13;
+```bash&#13;
+kubectl get serviceaccounts -A -o json | jq -r '.items[]&#13;
+  | select(.metadata.annotations["fleet.cattle.io/cluster"] != null)&#13;
+  | [.metadata.namespace, .metadata.name,&#13;
+     .metadata.annotations["fleet.cattle.io/cluster-registration-namespace"],&#13;
+     .metadata.annotations["fleet.cattle.io/cluster"]] | @tsv' |&#13;
+while IFS=$'\t' read -r ns sa cluster_ns cluster; do&#13;
+  expected=$(kubectl -n "$cluster_ns" get clusters.fleet.cattle.io "$cluster" -o jsonpath='{.status.namespace}' 2&gt;/dev/null) ||&#13;
+    { echo "$ns/$sa: Fleet cluster $cluster_ns/$cluster not found, check manually"; continue; }&#13;
+  [ "$ns" != "$expected" ] &amp;&amp; echo "$ns/$sa belongs to Fleet cluster $cluster_ns/$cluster"&#13;
+done&#13;
+```&#13;
+&#13;
+A cluster listed by this command does not receive deployments after the upgrade until its agent registers again, which also removes the service account and its role bindings. For clusters that Fleet registered with a kubeconfig, which includes all clusters added through Rancher, use the "Force Update" action on the cluster under Continuous Delivery in Rancher, or increment `spec.redeployAgentGeneration` on the Fleet `Cluster` resource. Clusters that registered themselves with a cluster registration token must be registered again from the downstream cluster. If the token differs from the one the cluster was registered with, also set the annotation `fleet.cattle.io/registered-token=&lt;token name&gt;` on the Fleet `Cluster`.&#13;
+&#13;
+If Kubernetes API audit logging is enabled on the management cluster, review the requests made by Fleet registration service accounts, which appear as `system:serviceaccount:&lt;namespace&gt;:request-&lt;id&gt;`. Such a service account normally lives in a Fleet cluster namespace (named `cluster-...`) that belongs to its own cluster. Requests by such a service account that lives in any other namespace indicate exploitation, and the Secrets they read must be treated as disclosed. A service account placed in another cluster's namespace cannot be recognized this way; the command above detects those as long as they exist. Rancher's own API audit log does not identify these service accounts. If the command above lists a service account, or if exploitation cannot be ruled out otherwise, rotate any credentials that might have been exposed. In Rancher, this includes the cluster kubeconfig Secrets in the `fleet-local` and `fleet-default` namespaces, which hold tokens with owner access to the Rancher `local` cluster and to the downstream clusters.&#13;
+&#13;
+### Workarounds&#13;
+&#13;
+There is no workaround other than upgrading to a patched version. Until then, administrators can reduce the risk by:&#13;
+&#13;
+- Treating everyone who can register a cluster with Fleet, or has administrative access to a registered cluster, as having administrative access to the Fleet management cluster. Restrict who can register clusters accordingly, and review who has administrative access to the clusters already registered. In Rancher, any user with the default `user` global role can import a cluster. In standalone Fleet, limit who can create or obtain cluster registration tokens.&#13;
+- Monitoring for service accounts annotated with `fleet.cattle.io/cluster`, and for role bindings to the `fleet-bundle-deployment` ClusterRole, that appear outside the namespace Fleet created for that cluster.&#13;
+- Enabling Kubernetes API audit logging on the management cluster now, at least at the `Metadata` level for Secrets, so that Secret access by Fleet registration service accounts is recorded and can be reviewed after the upgrade. Audit logging only records requests made after it is enabled.&#13;
+&#13;
+### References&#13;
+- [rancher/fleet#6211](https://github.com/rancher/fleet/pull/6211) (main)&#13;
+- [rancher/fleet#6200](https://github.com/rancher/fleet/pull/6200) (release/v0.17)&#13;
+- [rancher/fleet#6201](https://github.com/rancher/fleet/pull/6201) (release/v0.16)&#13;
+- [rancher/fleet#6202](https://github.com/rancher/fleet/pull/6202) (release/v0.15)&#13;
+- [rancher/fleet#6203](https://github.com/rancher/fleet/pull/6203) (release/v0.14)&#13;
+- [rancher/fleet#6204](https://github.com/rancher/fleet/pull/6204) (release/v0.13)&#13;
+- [CWE-863: Incorrect Authorization](https://cwe.mitre.org/data/definitions/863.html)&#13;
+- [CWE-639: Authorization Bypass Through User-Controlled Key](https://cwe.mitre.org/data/definitions/639.html)&#13;
+- [GHSA-gx8v-2929-9q95 (CVE-2026-104615)](https://github.com/rancher/fleet/security/advisories/GHSA-gx8v-2929-9q95)&#13;
+&#13;
+### Credits&#13;
+&#13;
+This issue was reported by [Yuliang Xiao](https://github.com/unravel11) and [Maoyi Xie](https://maoyixie.com/).&#13;
+&#13;
+### For more information&#13;
+&#13;
+If you have any questions or comments about this advisory:&#13;
+&#13;
+- Reach out to the [SUSE Rancher Security team](https://github.com/rancher/rancher/security/policy) for security related inquiries.&#13;
+- Open an issue in the [Rancher](https://github.com/rancher/rancher/issues/new/choose) repository.&#13;
+- Verify our [support matrix](https://www.suse.com/suse-rancher/support-matrix/all-supported-versions/) and [product support life cycle](https://www.suse.com/lifecycle/).</description>
+      <guid isPermaLink="false">GHSA-4f2x-g5vm-q6x9</guid>
+      <category>HIGH</category>
+      <category>rancher/fleet</category>
+      <pubDate>Thu, 17 Dec 2026 13:51:54 +0000</pubDate>
+    </item>
+    <item>
+      <title>[CRITICAL] rancher/fleet — Privilege escalation through unsafe kubeconfig handling in Fleet's agent management controller (CVE-2026-144836)</title>
+      <link>https://github.com/rancher/fleet/security/advisories/GHSA-qx96-p7vp-3ghj</link>
+      <description>CVE-2026-144836 · CVSS 9.4 (CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H) · CWE-269, CWE-441, CWE-829
+
+Affected:
+- go/ github.com/rancher/fleet &gt;=v0.17.0, &lt;v0.17.1 (patched: 0.17.1)
+- go/ github.com/rancher/fleet &gt;=v0.16.0, &lt;v0.16.5 (patched: 0.16.5)
+- go/ github.com/rancher/fleet &gt;=v0.15.0, &lt;v0.15.10 (patched: 0.15.10)
+- go/ github.com/rancher/fleet &gt;=v0.14.0, &lt;v0.14.14 (patched: 0.14.14)
+- go/ github.com/rancher/fleet &gt;=v0.13.0, &lt;v0.13.19 (patched: 0.13.19)
+
+---
+
+### Impact&#13;
+&#13;
+A privilege escalation issue was found in Fleet's agent management ("import") controller, which runs on the Rancher management (`local`) cluster with highly privileged service account credentials.&#13;
+&#13;
+A Fleet `Cluster` object references a kubeconfig secret that the controller uses to reach and manage the target cluster. The controller accepted the full contents of that kubeconfig, including fields that make a Kubernetes client perform local operations in the controller's own environment rather than merely authenticate to a remote cluster. Because an ordinary Rancher user can supply the contents of such a secret, the controller could be driven to act on user-controlled configuration under its own identity.&#13;
+&#13;
+The practical impact is that an authenticated Rancher user holding only the default `user` global role, with no role bindings on the `local` cluster, could escalate to administrative control of the Rancher management cluster. That level of access exposes all secrets stored on the management cluster, including credentials and kubeconfigs for downstream clusters, allows arbitrary changes to RBAC and to any resource, and allows disruption of the Rancher management server itself. Because downstream cluster credentials are held on the management cluster, the impact extends to every cluster managed by the affected Rancher installation.&#13;
+&#13;
+**Note:** Fleet is enabled by default in Rancher, and self-service creation of Fleet workspaces by ordinary users is intentional, documented behavior. No non-default feature, setting, or administrator action was required for an&#13;
+installation to be affected. Installations that had already restricted Fleet workspace self-service, or write access to secrets in the `fleet-default` namespace, through custom global roles reduced their exposure, but this was not the default configuration.&#13;
+&#13;
+This issue is distinct from CVE-2026-94290, which restricted *which* kubeconfig secret a Fleet `Cluster` may reference. That control governs the reference and remains in place; this issue concerns the *contents* of an accepted kubeconfig.&#13;
+&#13;
+### Patches&#13;
+&#13;
+Fleet's agent management controller now validates kubeconfig data before building a Kubernetes client from it, and rejects kubeconfigs that contain fields which are unnecessary for managing an imported cluster and which can cause the client to take action in the controller's own environment. The rejected fields are:&#13;
+&#13;
+- `users[].user.exec`&#13;
+- `users[].user.auth-provider`&#13;
+- `users[].user.tokenFile`&#13;
+- `users[].user.client-certificate`&#13;
+- `users[].user.client-key`&#13;
+- `clusters[].cluster.certificate-authority`&#13;
+- `clusters[].cluster.proxy-url`&#13;
+&#13;
+A rejected kubeconfig is reported in the `Cluster` object's status conditions and no client is constructed from it.&#13;
+&#13;
+**Upgrade action:** Imported clusters must be registered with a kubeconfig that authenticates with inline credentials and inline certificate data. A Fleet `Cluster` whose kubeconfig secret relies on any of the fields listed above — for example a kubeconfig using an exec credential plugin, a file-based token, or file paths for client or CA certificates — is no longer imported after upgrading, and its secret must be replaced with an equivalent kubeconfig that embeds the credential and certificate data directly. Kubeconfig secrets managed by Rancher itself are not affected. Agents that were already deployed are left in place.&#13;
+&#13;
+Patched versions of Fleet include releases v0.17.1, v0.16.5, v0.15.10, v0.14.14, and v0.13.19.&#13;
+&#13;
+Patched versions of Rancher include releases v2.16.1, v2.15.5, v2.14.9, v2.13.13, and v2.12.17.&#13;
+&#13;
+### Workarounds&#13;
+&#13;
+There is no Fleet-side configuration option that fully prevents this issue on affected versions; upgrading to a patched version is strongly recommended. For users who cannot upgrade immediately, the following operational mitigations reduce exposure:&#13;
+&#13;
+1. **Remove Fleet workspace self-service from ordinary users.** Create a custom global role, or amend the global roles bound to standard users, so that the `create` verb on `management.cattle.io` `fleetworkspaces` is not granted by default. This removes an intentional self-service capability and should be validated against your tenancy model before being applied.&#13;
+&#13;
+2. **Remove the ability of ordinary users to write secrets in `fleet-default`.** Review the global roles bound to standard users and restrict write access to secrets in Fleet's `fleet-default` namespace to administrators and trusted operators, so that untrusted users cannot supply kubeconfig secrets that Fleet will consume.&#13;
+&#13;
+3. **Restrict who may create Fleet cluster objects.** Review role bindings that grant write access to `fleet.cattle.io` `clusters` in non-system namespaces, and limit them to administrators and trusted operators.&#13;
+&#13;
+4. **Reject unsafe kubeconfig secrets through admission control.** Where an admission or policy controller (for example Kubewarden or another validating admission policy engine) is available on the management cluster, deny creation and update of kubeconfig secrets whose contents include the user or cluster fields listed in the Patches section above, and of Fleet `Cluster` objects in tenant-owned namespaces that reference them.&#13;
+&#13;
+5. **Monitor for unexpected Fleet and RBAC activity.** Alert on the creation of Fleet `Cluster` objects referencing kubeconfig secrets in tenant workspaces, on unexpected process activity in the Fleet controller pod on the `local` cluster, and on new `ClusterRoleBinding` objects granting `cluster-admin`, since these are observable signs of the underlying weakness being abused.&#13;
+&#13;
+### References&#13;
+&#13;
+- https://github.com/rancher/fleet/pull/6205&#13;
+- https://github.com/rancher/fleet/pull/6206&#13;
+- https://github.com/rancher/fleet/pull/6207&#13;
+- https://github.com/rancher/fleet/pull/6208&#13;
+- https://github.com/rancher/fleet/pull/6209&#13;
+- https://github.com/rancher/fleet/pull/6210&#13;
+- [CWE-829: Inclusion of Functionality from Untrusted Control Sphere](https://cwe.mitre.org/data/definitions/829.html)&#13;
+- [CWE-441: Unintended Proxy or Intermediary ('Confused Deputy')](https://cwe.mitre.org/data/definitions/441.html)&#13;
+- [CWE-269: Improper Privilege Management](https://cwe.mitre.org/data/definitions/269.html)&#13;
+&#13;
+### Credits&#13;
+&#13;
+This issue was reported by Adel Assakaf (@assakafpix).&#13;
+&#13;
+### For more information&#13;
+&#13;
+If you have any questions or comments about this advisory:&#13;
+&#13;
+- Reach out to the [SUSE Rancher Security team](https://github.com/rancher/rancher/security/policy) for security related inquiries.&#13;
+- Open an issue in the [Rancher](https://github.com/rancher/rancher/issues/new/choose) repository.&#13;
+- Verify our [support matrix](https://www.suse.com/suse-rancher/support-matrix/all-supported-versions/) and [product support life cycle](https://www.suse.com/lifecycle/).</description>
+      <guid isPermaLink="false">GHSA-qx96-p7vp-3ghj</guid>
+      <category>CRITICAL</category>
+      <category>rancher/fleet</category>
+      <pubDate>Thu, 17 Dec 2026 13:42:32 +0000</pubDate>
+    </item>
+    <item>
+      <title>[HIGH] rancher/fleet — Path traversal in Fleet GitRepo bundle paths allows disclosure of namespace secrets and privilege escalation (CVE-2026-144837)</title>
+      <link>https://github.com/rancher/fleet/security/advisories/GHSA-mqcf-vhxv-j92f</link>
+      <description>CVE-2026-144837 · CVSS 8.4 (CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:N/VA:N/SC:H/SI:H/SA:N) · CWE-22, CWE-200, CWE-269
+
+Affected:
+- go/ github.com/rancher/fleet &gt;=v0.17.0, &lt;v0.17.1 (patched: 0.17.1)
+- go/ github.com/rancher/fleet &gt;=v0.16.0, &lt;v0.16.5 (patched: 0.16.5)
+- go/ github.com/rancher/fleet &gt;=v0.15.0, &lt;v0.15.10 (patched: 0.15.10)
+- go/ github.com/rancher/fleet &gt;=v0.14.0, &lt;v0.14.14 (patched: 0.14.14)
+- go/ github.com/rancher/fleet &gt;=v0.13.0, &lt;v0.13.19 (patched: 0.13.19)
+
+---
+
+### Impact&#13;
+&#13;
+A security vulnerability was discovered in Fleet's handling of the directory and file paths that a `GitRepo` resource supplies to the bundle-processing job. Paths taken from `spec.bundles[].base`, `spec.bundles[].options` and `spec.paths` were not confined to the Git checkout, so a `GitRepo` could cause Fleet to read content located outside the repository that Fleet checked out and to include it in the generated `Bundle` resources.&#13;
+&#13;
+A user who is allowed to create or modify a `GitRepo` in a workspace namespace, but who has no Kubernetes RBAC permission to read secrets, can use this to obtain the contents of files that are made available to the bundle-processing job in that namespace. This includes secret material mounted into the job and the credentials of the job's service account. Because that service account is granted read and write access to secrets in the namespace, the disclosure can be used to escalate privileges and to read, create, modify or delete secrets in the namespace that the user could not otherwise access. In a Rancher installation, the `fleet-default` namespace also holds sensitive cluster access material, so exposure there extends beyond the Fleet workload itself.&#13;
+&#13;
+Git push access to the referenced repository is not required, because the affected values are set in the `GitRepo` specification. Confidentiality in the affected namespace is fully compromised, and integrity is affected through the subsequent use of the disclosed service account credentials. Availability of managed clusters is not directly affected.&#13;
+&#13;
+This issue is in the same class as the path handling problems addressed by GHSA-wpfm-r97v-3j4h and GHSA-c45g-6c2c-rj3p; those earlier corrections covered Helm values files and ImageScan paths, and did not cover the bundle paths used by the apply job.&#13;
+&#13;
+#### Preconditions&#13;
+&#13;
+Exploitation of this security vulnerability requires the following conditions:&#13;
+&#13;
+- An authenticated user must be able to create or modify `GitRepo` resources in a Fleet workspace namespace. No other non-default configuration is required.&#13;
+- The `GitRepoRestriction` and policy mechanisms available in affected versions do not constrain the affected fields, so restricting them is not sufficient on its own.&#13;
+&#13;
+### Patches&#13;
+&#13;
+The fix anchors path resolution for `spec.bundles[].base`, `spec.bundles[].options`, `spec.paths`, the Helm chart path and the bundle reader's containment checks to the root of the Git checkout rather than to the caller-supplied location. Paths which include paths reached through committed symbolic links, absolute paths and chart dependency references that resolve outside the checkout are rejected before any content is read, and the affected `GitRepo` reports a `Stalled` condition instead of producing a bundle.&#13;
+&#13;
+This is a behavior change for any `GitRepo` that relied on referencing content outside the repository checkout. Such repositories must be updated so that all referenced bundle directories, option files, chart directories and symbolic link targets stay inside the repository.&#13;
+&#13;
+Patched versions of Fleet include releases v0.17.1, v0.16.5, v0.15.10, v0.14.14 and v0.13.19.&#13;
+&#13;
+Patched versions of Rancher include releases v2.16.1, v2.15.5, v2.14.9, v2.13.13 and v2.12.17.&#13;
+&#13;
+### Workarounds&#13;
+&#13;
+No workaround exists other than upgrading to a patched version. Organizations unable to upgrade immediately can reduce exposure by:&#13;
+&#13;
+- Restricting, through Kubernetes RBAC, which users may create or modify `GitRepo` resources, so that only trusted administrators manage them in namespaces that contain sensitive secrets.&#13;
+- Reviewing existing `GitRepo` resources for `spec.bundles[].base`, `spec.bundles[].options` and `spec.paths` values that do not refer to a location inside the referenced repository, and for unexpected `Bundle` resources in Fleet workspace namespaces.&#13;
+- Avoiding the creation of unrelated or highly sensitive secrets in Fleet workspace namespaces where untrusted users can manage `GitRepo` resources.&#13;
+- Rotating secrets in any namespace where an untrusted `GitRepo` may have been reconciled before upgrading.&#13;
+&#13;
+### References&#13;
+&#13;
+- [CWE-22: Improper Limitation of a Pathname to a Restricted Directory](https://cwe.mitre.org/data/definitions/22.html)&#13;
+- [CWE-200: Exposure of Sensitive Information to an Unauthorized Actor](https://cwe.mitre.org/data/definitions/200.html)&#13;
+- [CWE-269: Improper Privilege Management](https://cwe.mitre.org/data/definitions/269.html)&#13;
+- [GHSA-wpfm-r97v-3j4h](https://github.com/rancher/fleet/security/advisories/GHSA-wpfm-r97v-3j4h)&#13;
+- [GHSA-c45g-6c2c-rj3p](https://github.com/rancher/fleet/security/advisories/GHSA-c45g-6c2c-rj3p)&#13;
+&#13;
+### For more information&#13;
+&#13;
+If you have any questions or comments about this advisory:&#13;
+&#13;
+- Reach out to the [SUSE Rancher Security team](https://github.com/rancher/rancher/security/policy) for security related inquiries.&#13;
+- Open an issue in the [Rancher](https://github.com/rancher/rancher/issues/new/choose) repository.&#13;
+- Verify our [support matrix](https://www.suse.com/suse-rancher/support-matrix/all-supported-versions/) and [product support life cycle](https://www.suse.com/lifecycle/).&#13;
+</description>
+      <guid isPermaLink="false">GHSA-mqcf-vhxv-j92f</guid>
+      <category>HIGH</category>
+      <category>rancher/fleet</category>
+      <pubDate>Thu, 17 Dec 2026 13:42:24 +0000</pubDate>
+    </item>
     <item>
       <title>[HIGH] rancher/fleet — Fleet copies Secrets and ConfigMaps that a tenant cannot read to downstream clusters through Bundle downstreamResources (CVE-2026-104616)</title>
       <link>https://github.com/rancher/fleet/security/advisories/GHSA-v78r-6474-h7fm</link>
@@ -6955,227 +7295,6 @@ Thanks to Lei Wang (@ssst0n3 from Huawei) for finding and reporting the original
       <category>HIGH</category>
       <category>go:github.com/opencontainers/runc</category>
       <pubDate>Wed, 05 Nov 2025 16:37:15 +0000</pubDate>
-    </item>
-    <item>
-      <title>[MEDIUM] rancher/rancher — Exposure of sensitive information through audit logs (CVE-2024-58269)</title>
-      <link>https://github.com/rancher/rancher/security/advisories/GHSA-mw39-9qc2-f7mg</link>
-      <description>CVE-2024-58269 · CVSS 4.3 (CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:N/A:N)
-
-Affected:
-- go/ github.com/rancher/rancher &gt;=2.12.0, &lt;2.12.3 (patched: 2.12.3)
-- go/ github.com/rancher/rancher &gt;=2.11.0
-- go/ github.com/rancher/rancher &gt;=2.10.0
-- go/ github.com/rancher/rancher &gt;=2.9.0
-
----
-
-### Impact&#13;
-**Note: The exploitation of this issue requires that the malicious user have access to Rancher’s audit log storage.**&#13;
-&#13;
-A vulnerability has been identified in Rancher Manager, where sensitive information, including secret data, cluster import URLs, and registration tokens, is exposed to any entity with access to Rancher audit logs. This happens in two different ways:&#13;
-&#13;
-1. Secret Annotation Leakage: When creating Kubernetes Secrets using the `stringData` field, the cleartext value is embedded in the `kubectl.kubernetes.io/last-applied-configuration` annotation. This annotation is included in Rancher audit logs within both the request and response bodies, exposing secret material that should be redacted.&#13;
-2. Cluster Registration Token Leakage: During the import or creation of downstream clusters (Custom, Imported, or Harvester), Rancher audit logs record full cluster registration manifests and tokens, including:&#13;
-a. Non-expiring import URLs such as `/v3/import/&lt;token&gt;_c-m-xxxx.yaml`.&#13;
-b. Full `kubectl apply` and `curl` commands containing registration tokens and CA checksums.&#13;
-c. Token values associated with cluster registration resources (`clusterRegistrationToken`).&#13;
-d. These tokens are valid until explicitly revoked and can be used to re-register nodes, granting unauthorized cluster access.&#13;
-&#13;
-An attacker or internal user who gains access to these logs could:&#13;
-- Recover plaintext secret values from annotations.&#13;
-- Use cluster registration tokens or import URLs to re-enroll agents or compromise downstream clusters.&#13;
-- Access clusters that rely on these tokens for authentication, enabling lateral movement.&#13;
-&#13;
-Please consult the associated  [MITRE ATT&amp;CK - Technique - Log Enumeration](https://attack.mitre.org/techniques/T1654/) for further information about this category of attack.&#13;
-&#13;
-### Patches&#13;
-This vulnerability is addressed by applying redaction to sensitive information that was leaking.&#13;
-&#13;
-Patched versions of Rancher include release `v2.12.3`.&#13;
-&#13;
-### Workarounds&#13;
-If the deployment can't be upgraded to a fixed version, users are encouraged to create `AuditPolicies` to redact and filter some of those requests as described in our [documentation](https://ranchermanager.docs.rancher.com/how-to-guides/advanced-user-guides/enable-api-audit-log#audit-log-policies).&#13;
-&#13;
-The following AuditPolicy can be applied to redact the secrets:&#13;
-```yaml&#13;
-apiVersion: auditlog.cattle.io/v1&#13;
-kind: AuditPolicy&#13;
-metadata:&#13;
-  name: redactions&#13;
-spec:&#13;
-  enabled: true&#13;
-  additionalRedactions:&#13;
-    - headers:&#13;
-      - "Referer"&#13;
-    - paths:&#13;
-      - "$..metadata.annotations['kubectl.kubernetes.io/last-applied-configuration']"&#13;
-```&#13;
-&#13;
-Also consider granting access to Rancher's logs only for trusted users.&#13;
-&#13;
-### References&#13;
-If you have any questions or comments about this advisory:&#13;
-- Reach out to the [SUSE Rancher Security team](https://github.com/rancher/rancher/security/policy) for security related inquiries.&#13;
-- Open an issue in the [Rancher](https://github.com/rancher/rancher/issues/new/choose) repository.&#13;
-- Verify with our [support matrix](https://www.suse.com/suse-rancher/support-matrix/all-supported-versions/) and [product support lifecycle](https://www.suse.com/lifecycle/).&#13;
-</description>
-      <guid isPermaLink="false">GHSA-mw39-9qc2-f7mg</guid>
-      <category>MEDIUM</category>
-      <category>rancher/rancher</category>
-      <pubDate>Fri, 24 Oct 2025 00:00:39 +0000</pubDate>
-    </item>
-    <item>
-      <title>[MEDIUM] rancher/rancher — User retains access to clusters despite Global Role removal (CVE-2023-32199)</title>
-      <link>https://github.com/rancher/rancher/security/advisories/GHSA-j4vr-pcmw-hx59</link>
-      <description>CVE-2023-32199 · CVSS 4.3 (CVSS:3.1/AV:N/AC:L/PR:H/UI:R/S:U/C:L/I:L/A:L)
-
-Affected:
-- go/ github.com/rancher/rancher &gt;=2.12.0, &lt;2.12.3 (patched: 2.12.3)
-- go/ github.com/rancher/rancher &gt;=2.11.0, &lt;2.11.7 (patched: 2.11.7)
-- go/ github.com/rancher/rancher &gt;=2.10.0
-- go/ github.com/rancher/rancher &gt;=2.9.0
-
----
-
-### Impact&#13;
-A vulnerability has been identified within Rancher Manager, where after removing a custom GlobalRole that gives administrative access or the corresponding binding, the user still retains access to clusters.&#13;
-This only affects custom Global Roles that:&#13;
-- Have a `*` on `*` in `*` rule for resources&#13;
-- Have a `*` on `*` rule for non-resource URLs&#13;
-&#13;
-For example&#13;
-```yaml&#13;
-apiVersion: management.cattle.io/v3&#13;
-kind: GlobalRole&#13;
-metadata:&#13;
-  name: custom-admin&#13;
-rules:&#13;
-  - apiGroups:&#13;
-      - '*'&#13;
-    resources:&#13;
-      - '*'&#13;
-    verbs:&#13;
-      - '*'&#13;
-  - nonResourceURLs:&#13;
-      - '*'&#13;
-    verbs:&#13;
-      - '*'&#13;
-```&#13;
-&#13;
-Specifically:&#13;
-- When a user is bound to a custom admin `GlobalRole`, a corresponding `ClusterRoleBinding` is created on all clusters that binds them to the cluster-admin `ClusterRole`.&#13;
-- When such a `GlobalRole` or the `GlobalRoleBinding` (e.g., when the user is unassigned from this role in UI) is deleted, the `ClusterRoleBinding` that binds them to the cluster-admin ClusterRole stays behind.&#13;
-&#13;
-This issue allows a user to continue having access to clusters after they have been unassigned from the custom admin global role or the role has been deleted.&#13;
-&#13;
-Please consult the associated  [MITRE ATT&amp;CK - Technique - Account Access Removal](https://attack.mitre.org/techniques/T1531/) for further information about this category of attack.&#13;
-&#13;
-### Patches&#13;
-This vulnerability is addressed by removing the corresponding `ClusterRoleBindings` whenever the admin `GlobalRole` or its `GlobalRoleBindings` are deleted. Previously orphaned `ClusterRoleBindings` are marked with the annotation `authz.cluster.cattle.io/admin-globalrole-missing=true` and should be deleted manually.&#13;
-&#13;
-Orphaned ClusterRoleBindings can be listed with:&#13;
-```&#13;
-kubectl get clusterrolebinding -o jsonpath='{range .items[?(@.metadata.annotations.authz\.cluster\.cattle\.io/admin-globalrole-missing=="true")]}{.metadata.name}{"\n"}{end}'&#13;
-```&#13;
-&#13;
-Patched versions of Rancher include releases `v2.12.3`, `v2.11.7`.&#13;
-&#13;
-Complications with the restricted admin functionality prevented the patches from being included in `v2.10` and `v2.9`.&#13;
-&#13;
-### Workarounds&#13;
-If the deployment can't be upgraded to a fixed version, users are advised to manually identify the orphaned `ClusterRoleBindings` and remove them.&#13;
-&#13;
-### References&#13;
-If you have any questions or comments about this advisory:&#13;
-- Contact the [SUSE Rancher Security team](https://github.com/rancher/rancher/security/policy) for security related inquiries.&#13;
-- Open an issue in the [Rancher](https://github.com/rancher/rancher/issues/new/choose) repository.&#13;
-- Verify with our [support matrix](https://www.suse.com/suse-rancher/support-matrix/all-supported-versions/) and [product support lifecycle](https://www.suse.com/lifecycle/).&#13;
-</description>
-      <guid isPermaLink="false">GHSA-j4vr-pcmw-hx59</guid>
-      <category>MEDIUM</category>
-      <category>rancher/rancher</category>
-      <pubDate>Thu, 23 Oct 2025 23:44:56 +0000</pubDate>
-    </item>
-    <item>
-      <title>[MEDIUM] go:github.com/neuvector/neuvector — NeuVector is shipping cryptographic material into its binary (CVE-2025-54471)</title>
-      <link>https://github.com/advisories/GHSA-h773-7gf7-9m2x</link>
-      <description>CVE-2025-54471 · CVSS 6.5 (CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N) · CWE-321
-
-Affected:
-- go/github.com/neuvector/neuvector &gt;= 5.3.0, &lt;= 5.4.6 (patched: 5.4.7)
-- go/github.com/neuvector/neuvector &gt;= 0.0.0-20230727023453-1c4957d53911, &lt; 0.0.0-20251020133207-084a437033b4 (patched: 0.0.0-20251020133207-084a437033b4)
-
----
-
-### Impact
-NeuVector used a hard-coded cryptographic key embedded in the source code. At compilation time, the key value was replaced with the secret key value and used to encrypt sensitive configurations  when NeuVector stores the data.
-
-In the patched version, NeuVector leverages the Kubernetes secret `neuvector-store-secret` in `neuvector` namespace to dynamically generate cryptographically secure random keys. This approach removes the reliance on static key values and ensures that encryption keys are managed securely within Kubernetes.
-
-During rolling upgrade or restoring from persistent storage, the NeuVector controller checks each encrypted configured field. If a sensitive field in the configuration is found to be encrypted by the default encryption key, it’s decrypted with the default encryption key and then re-encrypted with the new dynamic encryption key.
-
-If the NeuVector controller does not have the correct RBAC for accessing the new secret, it writes this error log : 
-`Required Kubernetes RBAC for secrets are not found` and exits.
-
-The device encryption key is rotated every 3 months. For details, please refer to this [Rotating Self-Signed Certificate](https://open-docs.neuvector.com/configuration/console/certrotate) documentation.
-
-### Patches
-Patched versions include release **v5.4.7** and above.
-
-### Workarounds
-There is no workaround for this issue. Users are recommended to upgrade, as soon as possible, to a version of NeuVector that contains the fix.
-
-### References
-If you have any questions or comments about this advisory:
-- Reach out to the [SUSE Rancher Security team](https://github.com/rancher/rancher/security/policy) for security related inquiries.
-- Open an issue in the [NeuVector](https://github.com/neuvector/neuvector/issues/new/choose) repository.
-- Verify with our [support matrix](https://www.suse.com/suse-neuvector/support-matrix/all-supported-versions/neuvector-v-all-versions/) and [product support lifecycle](https://www.suse.com/lifecycle/#suse-security).</description>
-      <guid isPermaLink="false">GHSA-h773-7gf7-9m2x</guid>
-      <category>MEDIUM</category>
-      <category>go:github.com/neuvector/neuvector</category>
-      <pubDate>Tue, 21 Oct 2025 20:26:25 +0000</pubDate>
-    </item>
-    <item>
-      <title>[HIGH] go:github.com/neuvector/neuvector — NeuVector telemetry sender is vulnerable to MITM and DoS (CVE-2025-54470)</title>
-      <link>https://github.com/advisories/GHSA-qqj3-g7mx-5p4w</link>
-      <description>CVE-2025-54470 · CVSS 8.6 (CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:H) · CWE-295, CWE-770
-
-Affected:
-- go/github.com/neuvector/neuvector &gt;= 0.0.0-20230727023453-1c4957d53911, &lt; 0.0.0-20251020133207-084a437033b4 (patched: 0.0.0-20251020133207-084a437033b4)
-
----
-
-### Impact
-This vulnerability affects NeuVector deployments only when the `Report anonymous cluster data option` is enabled. When this option is enabled, NeuVector sends anonymous telemetry data to the telemetry server at `https://upgrades.neuvector-upgrade-responder.livestock.rancher.io`.
-
-In affected versions, NeuVector does not enforce TLS certificate verification when transmitting anonymous cluster data to the telemetry server. As a result, the communication channel is susceptible to man-in-the-middle (MITM) attacks, where an attacker could intercept or modify the transmitted data. Additionally, NeuVector loads the response of the telemetry server is loaded into memory without size limitation, which makes  it vulnerable to a Denial of Service(DoS) attack. 
-
-The patched version includes the following security improvements:
-- NeuVector now verifies the telemetry server’s `TLS certificate chain` and `hostname` during the handshake process. This ensures that all telemetry communications occur over a trusted and verified channel.
-- NeuVector limits the telemetry server’s response to `256 bytes`, mitigating the risk of memory exhaustion and DoS attacks.
-
-These security enhancements are enabled by default and require no user action.
-
-
-### Patches
-Patched versions include release **v5.4.7** and above.
-
-### Workarounds
-If you cannot update to a patched version, you can temporarily disable the Report anonymous cluster data, which is enabled by default in NeuVector.
-To change this setting, go to **Settings** → **Configuration** → **Report anonymous cluster data** in the NeuVector UI.
-
-Disabling this option prevents NeuVector from sending telemetry data to the telemetry server, which helps mitigate this vulnerability.
-
-
-### References
-If you have any questions or comments about this advisory:
-- Reach out to the [SUSE Rancher Security team](https://github.com/rancher/rancher/security/policy) for security related inquiries.
-- Open an issue in the [NeuVector](https://github.com/neuvector/neuvector/issues/new/choose) repository.
-- Verify with our [support matrix](https://www.suse.com/suse-neuvector/support-matrix/all-supported-versions/neuvector-v-all-versions/) and [product support lifecycle](https://www.suse.com/lifecycle/#suse-security).</description>
-      <guid isPermaLink="false">GHSA-qqj3-g7mx-5p4w</guid>
-      <category>HIGH</category>
-      <category>go:github.com/neuvector/neuvector</category>
-      <pubDate>Tue, 21 Oct 2025 20:25:21 +0000</pubDate>
     </item>
   </channel>
 </rss>
