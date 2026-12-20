@@ -7,7 +7,7 @@
     <atom:link href="https://tuxpeople.github.io/forked-vulnfeed/feed.xml" rel="self"/>
     <docs>http://www.rssboard.org/rss-specification</docs>
     <generator>python-feedgen</generator>
-    <lastBuildDate>Sat, 19 Dec 2026 09:55:43 +0000</lastBuildDate>
+    <lastBuildDate>Sun, 20 Dec 2026 09:58:49 +0000</lastBuildDate>
     <item>
       <title>[HIGH] opencontainers/runc — tmpcopyup follows symlinks, letting a container sharing a volume read and write host files (CVE-2026-151720)</title>
       <link>https://github.com/opencontainers/runc/security/advisories/GHSA-xvf6-j2xc-68w3</link>
@@ -20,66 +20,74 @@ Affected:
 
 ---
 
-### Summary
-
-The `tmpcopyup` mount option copies the mountpoint's existing contents using a path-based tree walk that follows symlinks. A container sharing a writable volume with another container can race this copy and make runc, running as host root, read host files into the new container or create and overwrite a host file.
-
-### Impact
-
-Only containers with a tmpfs mount using the `tmpcopyup` option are affected. Whether it is used depends on the higher-level tool:
-
-- Podman: used by default for `--tmpfs` and `--mount type=tmpfs`, for the tmpfs mounts added by `--read-only`, and in systemd mode.
-- CRI-O (including when used with Kubernetes): used for containers running systemd, and when `read_only = true` is set in `crio.conf`.
-- Buildah: only if requested, with `RUN --mount=type=tmpfs,tmpcopyup`.
-- Docker, containerd (including when used with Kubernetes), nerdctl, and BuildKit do not use it.
-
-Podman, CRI-O, and Buildah are only affected by this issue when configured to use runc. crun has a similar but separate issue in its implementation of `tmpcopyup`, see CVE-2026-133553 (GHSA-pr58-cg48-f76c).
-
-runc copies the old contents of the mountpoint before `pivot_root`, while `/` is still the host root. The copy follows symlinks, so:
-
-- Host read: a directory swapped for a symlink during the walk makes runc copy host files into the new container's tmpfs. To obtain the data, the attacker also needs access to the new container.
-- Host write: runc recreates symlinks in a staging tmpfs and creates regular files with `os.Create` and `os.Chmod`, which follow symlinks. A name listed twice (first as a symlink, then as a regular file) can make runc write the container's content and mode to the symlink's target on the host.
-
-The attacker needs code in one container that can write to the directory holding another container's `tmpcopyup` mountpoint, for example a shared volume. Both attacks are races; a failed attempt at most makes the second container fail to start, so the attack can be retried whenever such a container is started. It only involves ordinary file operations in the shared volume, so no additional capabilities or host mounts should be needed.
-
-The worst-case impact is creating or overwriting arbitrary host files with attacker-chosen content and mode, which could lead to code execution on the host.
-
-### Affected versions
-
-runc 1.0.0-rc3 to 1.4.4, 1.5.0-rc.1 to 1.5.3, and 1.6.0-rc.1 to 1.6.0.
-
-`doTmpfsCopyUp` in `libcontainer/rootfs_linux.go` uses the vendored `fileutils.CopyDirectory`. The path-based copy was introduced by c7406f707524 ("Support copyup mount extension for tmpfs mounts", 2016), first released in v1.0.0-rc3.
-
-### Patches
-
-Fixed in runc 1.4.5, 1.5.4, and 1.6.1. As per the [support policy](https://github.com/opencontainers/runc/blob/main/RELEASES.md), runc 1.3.x and earlier are no longer supported and will not be patched.
-
-The issue is fixed by the following patches, which need to be backported together (the second one relies on the first one):
-
-- "libct: do not look up the mountpoint path after mount"
-- "tmpcopyup: copy the mountpoint via fds, drop fileutils"
-
-| Branch | Commits |
-|---|---|
-| main | [2c3b7c39](https://github.com/opencontainers/runc/commit/2c3b7c3989701a6826f2ab0c4d3cb383b1bb9884), [a29367bb](https://github.com/opencontainers/runc/commit/a29367bb64dd109b6a98db3aede3833d90768d1e) |
-| release-1.6 | [56f6c6e5](https://github.com/opencontainers/runc/commit/56f6c6e5af0e8f06967efee81fa04d7ee84177c1), [6f69d2d5](https://github.com/opencontainers/runc/commit/6f69d2d58e7ca68e500f34c3d1845f41f08f62b3) |
-| release-1.5 | [710aeefb](https://github.com/opencontainers/runc/commit/710aeefbd83ebf827a2fbaeead933964789da16b), [a6bd3b44](https://github.com/opencontainers/runc/commit/a6bd3b4494504227c4419728128ccf3e9eb5dce2) |
-| release-1.4 | [7dcfb898](https://github.com/opencontainers/runc/commit/7dcfb898bc43aa16648cb324d0f5202c2a2d7f91), [5a6b7fed](https://github.com/opencontainers/runc/commit/5a6b7feddce58168592cd6469e768f6e1338f70a) |
-
-### Workarounds
-
-- Do not use `tmpcopyup` for mountpoints inside volumes shared with other containers. With Podman, where it is the default for `--tmpfs`, add the `notmpcopyup` option, for example `--tmpfs /data/sub:notmpcopyup`.
-- Do not share writable volumes with untrusted containers, including those started from untrusted images.
-- Use user namespaces (with the host root user not mapped into the container) or rootless containers. This does not fix the issue, but limits the access to host files to what the mapped user has.
-
-### References
-
-- Related: GHSA-9493-h29p-rfm2 (CVE-2025-31133), GHSA-xr7r-f8xq-vfvv (CVE-2024-21626), CVE-2021-30465 (GHSA-c3xm-pvg7-gh7r).
-
-### Credit
-
-Found by Anthropic's OSS Scanner (ANT-2026-D3J5KYWE, scan runc-20261116-004).
-</description>
+### Summary&#13;
+&#13;
+The `tmpcopyup` mount option copies the mountpoint's existing contents using a path-based tree walk that follows symlinks. A container sharing a writable volume with another container can race this copy and make runc, running as host root, read host files into the new container or create and overwrite a host file.&#13;
+&#13;
+### Impact&#13;
+&#13;
+Only containers with a tmpfs mount using the `tmpcopyup` option are affected. Whether it is used depends on the higher-level tool:&#13;
+&#13;
+- Podman: used by default for `--tmpfs` and `--mount type=tmpfs`, for the tmpfs mounts added by `--read-only`, and in systemd mode.&#13;
+- CRI-O (including when used with Kubernetes): used for containers running systemd, and when `read_only = true` is set in `crio.conf`.&#13;
+- Buildah: only if requested, with `RUN --mount=type=tmpfs,tmpcopyup`.&#13;
+- Docker, containerd (including when used with Kubernetes), nerdctl, and BuildKit do not use it.&#13;
+&#13;
+Podman, CRI-O, and Buildah are only affected by this issue when configured to use runc. crun has a similar but separate issue in its implementation of `tmpcopyup`, see CVE-2026-133553 (GHSA-pr58-cg48-f76c).&#13;
+&#13;
+runc copies the old contents of the mountpoint before `pivot_root`, while `/` is still the host root. The copy follows symlinks, so:&#13;
+&#13;
+- Host read: a directory swapped for a symlink during the walk makes runc copy host files into the new container's tmpfs. To obtain the data, the attacker also needs access to the new container.&#13;
+- Host write: runc recreates symlinks in a staging tmpfs and creates regular files with `os.Create` and `os.Chmod`, which follow symlinks. A name listed twice (first as a symlink, then as a regular file) can make runc write the container's content and mode to the symlink's target on the host.&#13;
+&#13;
+The attacker needs code in one container that can write to the directory holding another container's `tmpcopyup` mountpoint, for example a shared volume. Both attacks are races; a failed attempt at most makes the second container fail to start, so the attack can be retried whenever such a container is started. It only involves ordinary file operations in the shared volume, so no additional capabilities or host mounts should be needed.&#13;
+&#13;
+The worst-case impact is creating or overwriting arbitrary host files with attacker-chosen content and mode, which could lead to code execution on the host.&#13;
+&#13;
+### Affected versions&#13;
+&#13;
+runc 1.0.0-rc3 to 1.4.4, 1.5.0-rc.1 to 1.5.3, and 1.6.0-rc.1 to 1.6.0.&#13;
+&#13;
+`doTmpfsCopyUp` in `libcontainer/rootfs_linux.go` uses the vendored `fileutils.CopyDirectory`. The path-based copy was introduced by c7406f707524 ("Support copyup mount extension for tmpfs mounts", 2016), first released in v1.0.0-rc3.&#13;
+&#13;
+### Patches&#13;
+&#13;
+Fixed in runc 1.4.5, 1.5.4, and 1.6.1. As per the [support policy](https://github.com/opencontainers/runc/blob/main/RELEASES.md), runc 1.3.x and earlier are no longer supported and will not be patched.&#13;
+&#13;
+The issue is fixed by the following patches, which need to be backported together (the second one relies on the first one):&#13;
+&#13;
+- "libct: do not look up the mountpoint path after mount"&#13;
+- "tmpcopyup: copy the mountpoint via fds, drop fileutils"&#13;
+&#13;
+| Branch | Commits |&#13;
+|---|---|&#13;
+| main | [2c3b7c39](https://github.com/opencontainers/runc/commit/2c3b7c3989701a6826f2ab0c4d3cb383b1bb9884), [a29367bb](https://github.com/opencontainers/runc/commit/a29367bb64dd109b6a98db3aede3833d90768d1e) |&#13;
+| release-1.6 | [56f6c6e5](https://github.com/opencontainers/runc/commit/56f6c6e5af0e8f06967efee81fa04d7ee84177c1), [6f69d2d5](https://github.com/opencontainers/runc/commit/6f69d2d58e7ca68e500f34c3d1845f41f08f62b3) |&#13;
+| release-1.5 | [710aeefb](https://github.com/opencontainers/runc/commit/710aeefbd83ebf827a2fbaeead933964789da16b), [a6bd3b44](https://github.com/opencontainers/runc/commit/a6bd3b4494504227c4419728128ccf3e9eb5dce2) |&#13;
+| release-1.4 | [7dcfb898](https://github.com/opencontainers/runc/commit/7dcfb898bc43aa16648cb324d0f5202c2a2d7f91), [5a6b7fed](https://github.com/opencontainers/runc/commit/5a6b7feddce58168592cd6469e768f6e1338f70a) |&#13;
+&#13;
+### Workarounds&#13;
+&#13;
+- Do not use `tmpcopyup` for mountpoints inside volumes shared with other containers. With Podman, where it is the default for `--tmpfs`, add the `notmpcopyup` option, for example `--tmpfs /data/sub:notmpcopyup`.&#13;
+- Do not share writable volumes with untrusted containers, including those started from untrusted images.&#13;
+- Use user namespaces (with the host root user not mapped into the container) or rootless containers. This does not fix the issue, but limits the access to host files to what the mapped user has.&#13;
+&#13;
+### References&#13;
+&#13;
+- Related: GHSA-9493-h29p-rfm2 (CVE-2025-31133), GHSA-xr7r-f8xq-vfvv (CVE-2024-21626), CVE-2021-30465 (GHSA-c3xm-pvg7-gh7r).&#13;
+&#13;
+### Credit&#13;
+&#13;
+- Originally found and reported by Lei Wang and Huanzhang Lin (NebulaLab, HuaweiCloud).&#13;
+- Also found and reported by (in no particular order):&#13;
+  - Anthropic's OSS Scanner (ANT-2026-D3J5KYWE, scan runc-20261116-004);&#13;
+  - Immanuel Tikhonov;&#13;
+  - Ozgun Kultekin (Wakefield);&#13;
+  - Tomás Senart (Perfloop);&#13;
+  - Alex Young;&#13;
+  - Dickson Wu;&#13;
+  - Sven Claesson.&#13;
+ </description>
       <guid isPermaLink="false">GHSA-xvf6-j2xc-68w3</guid>
       <category>HIGH</category>
       <category>opencontainers/runc</category>
