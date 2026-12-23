@@ -7,7 +7,157 @@
     <atom:link href="https://tuxpeople.github.io/forked-vulnfeed/feed.xml" rel="self"/>
     <docs>http://www.rssboard.org/rss-specification</docs>
     <generator>python-feedgen</generator>
-    <lastBuildDate>Tue, 22 Dec 2026 11:10:03 +0000</lastBuildDate>
+    <lastBuildDate>Wed, 23 Dec 2026 11:16:19 +0000</lastBuildDate>
+    <item>
+      <title>[MEDIUM] containerd/containerd — containerd: excessive resource consumption when pulling an image with repetitive manifests (CVE-2026-156994)</title>
+      <link>https://github.com/containerd/containerd/security/advisories/GHSA-pg7v-24wh-2qrv</link>
+      <description>CVE-2026-156994 · CWE-400, CWE-770
+
+Affected:
+- go/github.com/containerd/containerd/v2 &gt;= 2.0.13, &lt; 2.0.15, &gt;= 2.3.6, &lt; 2.3.9, &gt;= 2.4.0, &lt; 2.4.4 (patched: 2.4.4, 2.3.9, 2.0.15)
+
+---
+
+### Impact&#13;
+&#13;
+containerd does not enforce concurrency limits when unpacking images containing multiple manifests that share a configuration. Pulling an untrusted image with repetitive manifests can cause containerd to spawn an unbounded number of goroutines and consume excessive host memory. In Kubernetes environments, this resource exhaustion can starve co-located node components such as the kubelet and delay or block pod startup.&#13;
+&#13;
+### Patches&#13;
+&#13;
+This bug has been fixed in containerd 2.4.4, 2.3.9, and 2.0.15. Users should update to these versions to resolve the issue.&#13;
+&#13;
+### Workarounds&#13;
+&#13;
+Restrict pod images to trusted registries using admission controllers to prevent pulling untrusted images.&#13;
+&#13;
+### Credits&#13;
+&#13;
+The containerd project would like to thank [@IamwhatIamSY](https://github.com/IamwhatIamSY) for responsibly disclosing this issue in accordance with the [containerd security policy](https://github.com/containerd/project/blob/main/SECURITY.md).&#13;
+&#13;
+### For more information&#13;
+&#13;
+If you have any questions or comments about this advisory:&#13;
+&#13;
+* Open an issue in [containerd](https://github.com/containerd/containerd/issues/new/choose)&#13;
+* Email us at [security@containerd.io](mailto:security@containerd.io)&#13;
+&#13;
+To report a security issue in containerd:&#13;
+* [Report a new vulnerability](https://github.com/containerd/containerd/security/advisories/new)&#13;
+* Email us at [security@containerd.io](mailto:security@containerd.io)</description>
+      <guid isPermaLink="false">GHSA-pg7v-24wh-2qrv</guid>
+      <category>MEDIUM</category>
+      <category>containerd/containerd</category>
+      <pubDate>Tue, 22 Dec 2026 21:49:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>[HIGH] containerd/containerd — containerd: arbitrary host binary execution during container checkpoint restore (CVE-2026-156993)</title>
+      <link>https://github.com/containerd/containerd/security/advisories/GHSA-mg9q-2m7w-vv47</link>
+      <description>CVE-2026-156993 · CWE-20
+
+Affected:
+- go/github.com/containerd/containerd/v2 &gt;= 2.0.0, &lt; 2.0.15, &gt;= 2.3.0, &lt; 2.3.9, &gt;= 2.4.0, &lt; 2.4.4 (patched: 2.4.4, 2.3.9, 2.0.15)
+
+---
+
+### Impact&#13;
+&#13;
+A vulnerability in containerd's container restore implementation can cause containerd to execute an arbitrary host binary with daemon privileges. When restoring a container from a checkpoint image, containerd trusts runtime path specifications recorded in checkpoint metadata instead of restricting execution to registered runtime names. This issue affects standalone containerd client integrations and the `ctr` CLI when restoring container runtime settings from untrusted checkpoint images. Kubernetes deployments using the CRI plugin are not affected, as the CRI service does not consume runtime configurations from checkpoint metadata.&#13;
+&#13;
+### Patches&#13;
+&#13;
+This bug has been fixed in containerd 2.4.4, 2.3.9, and 2.0.15. Users should update to these versions to resolve the issue. Recreating existing containers restored from untrusted checkpoints may be necessary to remove persisted runtime configurations.&#13;
+&#13;
+### Workarounds&#13;
+&#13;
+Ensure that containers are only restored from trusted checkpoint images. For applications using the containerd client API, avoid restoring runtime metadata from checkpoint images and specify the container runtime explicitly.&#13;
+&#13;
+### Credits&#13;
+&#13;
+The containerd project would like to thank the GKE Security Team using Gemini and Daniel Knight (@danieltk76) of Vulnetic who independently discovered and responsibly disclosed this issue in accordance with the [containerd security policy](https://github.com/containerd/project/blob/main/SECURITY.md).&#13;
+&#13;
+### For more information&#13;
+&#13;
+If you have any questions or comments about this advisory:&#13;
+&#13;
+* Open an issue in [containerd](https://github.com/containerd/containerd/issues/new/choose)&#13;
+* Email us at [security@containerd.io](mailto:security@containerd.io)&#13;
+&#13;
+To report a security issue in containerd:&#13;
+* [Report a new vulnerability](https://github.com/containerd/containerd/security/advisories/new)&#13;
+* Email us at [security@containerd.io](mailto:security@containerd.io)</description>
+      <guid isPermaLink="false">GHSA-mg9q-2m7w-vv47</guid>
+      <category>HIGH</category>
+      <category>containerd/containerd</category>
+      <pubDate>Tue, 22 Dec 2026 21:48:52 +0000</pubDate>
+    </item>
+    <item>
+      <title>[LOW] containerd/containerd — containerd: SSRF and token reflection during image pulls (CVE-2026-53490)</title>
+      <link>https://github.com/containerd/containerd/security/advisories/GHSA-f8w3-6xjc-xvf6</link>
+      <description>CVE-2026-53490
+
+Affected:
+- go/github.com/containerd/containerd/v2 &gt;= 2.0.0, &lt; 2.0.15, &gt;= 2.3.0, &lt; 2.3.9, &gt;= 2.4.0, &lt; 2.4.4 (patched: 2.4.4, 2.3.9, 2.0.15)
+
+---
+
+### Impact&#13;
+&#13;
+containerd's image pull process can send HTTP requests to internal or node-only endpoints when pulling an image from an untrusted registry. When pulling an image through the transfer service, CRI (such as from a Kubernetes Pod spec), or `ctr`, containerd follows URLs supplied by the registry or image manifest without validating their destination. If a reachable endpoint returns a token, containerd can send that value back to the registry. External Go applications that import containerd packages directly do not validate outbound destination URLs by default.&#13;
+&#13;
+These requests do not include custom request headers (such as session headers on cloud instance metadata services). Exposing a usable credential requires a reachable endpoint that responds without separate credentials or custom request headers and returns a standalone token.&#13;
+&#13;
+### Patches&#13;
+&#13;
+This issue has been fixed in the following containerd versions:&#13;
+&#13;
+* 2.4.4&#13;
+* 2.3.9&#13;
+* 2.0.15&#13;
+&#13;
+Users should update to a patched version to resolve the issue.&#13;
+&#13;
+The fix integrates [`github.com/containerd/callscreen`](https://github.com/containerd/callscreen) to enforce a destination policy by default across the daemon transfer service, local CRI image pulls, `ctr`, and `containerd-stress`. For each image pull or push, the policy classifies the first responding IP address (generally the registry or a configured mirror) and records its URL scheme, then restricts subsequent requests to public IP addresses or the same IP address class without downgrading from `https` to `http`. See the [destination policy documentation](https://containerd.io/docs/main/destination-policy/) for full details, including [configuration](https://containerd.io/docs/main/destination-policy/#configuration), proxy behavior, and [Go library usage](https://containerd.io/docs/main/destination-policy/#go-library-usage).&#13;
+&#13;
+Operators can opt out of enforcement by setting `enforce_destination_policy = false` under `[plugins."io.containerd.transfer.v1.local"]` (for daemon transfer-service operations, including CRI transfer-service pulls) or `enforce_local_pull_destination_policy = false` under `[plugins."io.containerd.cri.v1.images"]` (for local CRI pulls).&#13;
+&#13;
+### Workarounds&#13;
+&#13;
+* Use orchestrator admission control (such as Kubernetes admission controllers) to restrict which registries tenants may reference.&#13;
+* Maintain host and network egress controls that block unauthorized registries and sensitive internal or cloud metadata endpoints. When an outbound proxy is used, enforce egress policy on the proxy itself.&#13;
+* Require session headers on cloud metadata services (such as AWS IMDSv2) and require authentication on any node-local token services or proxies.&#13;
+&#13;
+### Credits&#13;
+&#13;
+The containerd project would like to thank the following reporters for independently discovering and responsibly disclosing this issue in accordance with the [containerd security policy](https://github.com/containerd/project/blob/main/SECURITY.md):&#13;
+&#13;
+* cody (@gitwormq)&#13;
+* David Rochester (@davidrxchester)&#13;
+* Nicholas Gould (@gouldnicholas)&#13;
+* @tonghuaroot&#13;
+* @ycsgg&#13;
+* VMware by Broadcom&#13;
+* @yuvalweber&#13;
+* Dickson Wu (SEAL &amp; CertiK)&#13;
+* Zachariah Mithani (AploSec)&#13;
+* Tran Minh Huy with Aeon Finance VN&#13;
+* @Codnay&#13;
+* Muhammad Subhan (@Subhan1794)&#13;
+&#13;
+### For more information&#13;
+&#13;
+If you have any questions or comments about this advisory:&#13;
+&#13;
+* Open an issue in [containerd](https://github.com/containerd/containerd/issues/new/choose)&#13;
+* Email us at [security@containerd.io](mailto:security@containerd.io)&#13;
+&#13;
+To report a security issue in containerd:&#13;
+* [Report a new vulnerability](https://github.com/containerd/containerd/security/advisories/new)&#13;
+* Email us at [security@containerd.io](mailto:security@containerd.io)</description>
+      <guid isPermaLink="false">GHSA-f8w3-6xjc-xvf6</guid>
+      <category>LOW</category>
+      <category>containerd/containerd</category>
+      <pubDate>Tue, 22 Dec 2026 21:48:48 +0000</pubDate>
+    </item>
     <item>
       <title>[HIGH] opencontainers/runc — tmpcopyup follows symlinks, letting a container sharing a volume read and write host files (CVE-2026-151720)</title>
       <link>https://github.com/opencontainers/runc/security/advisories/GHSA-xvf6-j2xc-68w3</link>
@@ -7032,277 +7182,6 @@ To report a security issue in containerd:
       <category>HIGH</category>
       <category>go:github.com/containerd/containerd</category>
       <pubDate>Thu, 06 Nov 2025 15:12:08 +0000</pubDate>
-    </item>
-    <item>
-      <title>[HIGH] go:github.com/opencontainers/runc — runc container escape and denial of service due to arbitrary write gadgets and procfs write redirects (CVE-2025-52881)</title>
-      <link>https://github.com/advisories/GHSA-cgrx-mc8f-2prm</link>
-      <description>CVE-2025-52881 · CVSS 7.3 (CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:A/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H) · CWE-61, CWE-363
-
-Affected:
-- go/github.com/opencontainers/runc &lt;= 1.2.7 (patched: 1.2.8)
-- go/github.com/opencontainers/selinux &lt;= 1.12.0 (patched: 1.13.0)
-- go/github.com/opencontainers/runc &gt;= 1.3.0-rc.1, &lt;= 1.3.2 (patched: 1.3.3)
-- go/github.com/opencontainers/runc &gt;= 1.4.0-rc.1, &lt;= 1.4.0-rc.2 (patched: 1.4.0-rc.3)
-
----
-
-### Impact ###
-
-This attack is primarily a more sophisticated version of CVE-2019-19921, which was a flaw which allowed an attacker to trick runc into writing the LSM process labels for a container process into a dummy `tmpfs` file and thus not apply the correct LSM labels to the container process. The mitigation runc applied for CVE-2019-19921 was fairly limited and effectively only caused runc to verify that when runc writes LSM labels that those labels are actual procfs files.
-
-Rather than using a fake `tmpfs` file for `/proc/self/attr/&lt;label&gt;`, an attacker could instead (through various means) make `/proc/self/attr/&lt;label&gt;` reference a real `procfs` file, but one that would still be a no-op (such as `/proc/self/sched`). This would have the same effect but would clear the "is a procfs file" check. Runc is aware that this kind of attack would be possible (even going so far as to discuss this publicly as "future work" at conferences), and runc is working on a far more comprehensive mitigation of this attack, but this security issue was disclosed before runc could complete this work.
-
-In all known versions of runc, an attacker can trick runc into misdirecting writes to `/proc` to other procfs files through the use of a racing container with shared mounts (runc has also verified this attack is possible to exploit using a standard Dockerfile with `docker buildx build` as that also permits triggering parallel execution of containers with custom shared mounts configured). This redirect could be through symbolic links in a `tmpfs` or theoretically other methods such as regular bind-mounts.
-
-Note that while `/proc/self/attr/&lt;label&gt;` was the example used above (which is LSM-specific), this issue affect all writes to `/proc` in runc and thus also affects sysctls (written to `/proc/sys/...`) and some other APIs.
-
-#### Additional Impacts ####
-
-While investigating this issue, runc discovered that another risk with these redirected writes is that they could be redirected to dangerous files such as `/proc/sysrq-trigger` rather than just no-op files like `/proc/self/sched`. For instance, the default AppArmor profile name in Docker is `docker-default`, which when written to `/proc/sysrq-trigger` would cause the host system to crash.
-
-When this was discovered, runc conducted an audit of other write operations within runc and found several possible areas where runc could be used as a semi-arbitrary write gadget when combined with the above race attacks. The most concerning attack scenario was the configuration of sysctls. Because the contents of the sysctl are free-form text, an attacker could use a misdirected write to write to `/proc/sys/kernel/core_pattern` and break out of the container (as described in CVE-2025-31133, kernel upcalls are not namespaced and so coredump helpers will run with complete root privileges on the host). Even if the attacker cannot configure custom sysctls, a valid sysctl string (when redirected to `/proc/sysrq-trigger`) can easily cause the machine to hang.
-
-Note that the fact that this attack allows you to disable LSM labels makes it a very useful attack to combine with CVE-2025-31133 (as one of the only mitigations available to most users for that issue is AppArmor, and this attack would let you bypass that). However, the misdirected write issue above means that you could also achieve most of the same goals without needing to chain together attacks.
-
-### Patches ###
-
-This advisory is being published as part of a set of three advisories:
-
-  * CVE-2025-31133
-  * CVE-2025-52881
-  * CVE-2025-52565
-
-The patches fixing this issue have accordingly been combined into a single patchset. The following patches from that patchset resolve the issues in this advisory:
-
- * db19bbed5348 ("internal/sys: add VerifyInode helper")
- * 6fc191449109 ("internal: move utils.MkdirAllInRoot to internal/pathrs")
- * ff94f9991bd3 ("*: switch to safer securejoin.Reopen")
- * 44a0fcf685db ("go.mod: update to github.com/cyphar/filepath-securejoin@v0.5.0")
- * 77889b56db93 ("internal: add wrappers for securejoin.Proc*")
- * fdcc9d3cad2f ("apparmor: use safe procfs API for labels")
- * ff6fe1324663 ("utils: use safe procfs for /proc/self/fd loop code")
- * b3dd1bc562ed ("utils: remove unneeded EnsureProcHandle")
- * 77d217c7c377 ("init: write sysctls using safe procfs API")
- * 435cc81be6b7 ("init: use securejoin for /proc/self/setgroups")
- * d61fd29d854b ("libct/system: use securejoin for /proc/$pid/stat")
- * 4b37cd93f86e ("libct: align param type for mountCgroupV1/V2 functions")
- * d40b3439a961 ("rootfs: switch to fd-based handling of mountpoint targets")
- * ed6b1693b8b3 ("selinux: use safe procfs API for labels")
-   - Please note that this patch includes a private patch for `github.com/opencontainers/selinux` that could not be made public through a public pull request (as it would necessarily disclose this embargoed security issue).
-
-     The patch includes a complete copy of the forked code and a `replace` directive (as well as `go mod vendor` applied), which should still work with downstream build systems. If you cannot apply this patch, you can safely drop it -- some of the other patches in this series should block these kinds of racing mount attacks entirely.
-
-     See https://github.com/opencontainers/selinux/pull/237 for the upstream patch.
- * 3f925525b44d ("rootfs: re-allow dangling symlinks in mount targets")
- * a41366e74080 ("openat2: improve resilience on busy systems")
-
-runc 1.2.8, 1.3.3, and 1.4.0-rc.3 have been released and all contain fixes for these issues. As per [runc's new release model][RELEASES.md], runc 1.1.x and earlier are no longer supported and thus have not been patched.
-
-[CVE-2025-31133]: https://github.com/opencontainers/runc/security/advisories/GHSA-9493-h29p-rfm2
-[CVE-2025-52565]: https://github.com/opencontainers/runc/security/advisories/GHSA-qw9x-cqr3-wc7r
-[CVE-2025-52881]: https://github.com/opencontainers/runc/security/advisories/GHSA-cgrx-mc8f-2prm
-[RELEASES.md]: https://github.com/opencontainers/runc/blob/v1.4.0-rc.2/RELEASES.md
-
-### Mitigations ###
-
- * Do not run untrusted container images from unknown or unverified sources.
-
- * For the basic no-op attack, this attack allows a container process to run with the same LSM labels as `runc`. For most AppArmor deployments this means it will be `unconfined`, and for SELinux it will likely be `container_runtime_t`. Runc has not conducted in-depth testing of the impact on SELinux -- it is possible that it provides some reasonable protection but it seems likely that an attacker could cause harm to systems even with such an SELinux setup.
-
- * For the more involved redirect and write gadget attacks, unfortunately most LSM profiles (including the standard container-selinux profiles) provide the container runtime access to sysctl files (including `/proc/sysrq-trigger`) and so LSMs likely do not provide much protection against these attacks.
-
- * Using rootless containers provides some protection against these kinds of bugs (privileged writes in runc being redirected) -- by having runc itself be an unprivileged process, in general you would expect the impact scope of a runc bug to be less severe as it would only have the privileges afforded to the host user which spawned runc. For this particular bug, the privilege escalation caused by the inadvertent write issue is entirely mitigated with rootless containers because the unprivileged user that the `runc` process is executing as cannot write to the aforementioned procfs files (even intentionally).
-
-### Other Runtimes ###
-
-As this vulnerability boils down to a fairly easy-to-make logic bug, runc has provided information to other OCI (crun, youki) and non-OCI (LXC) container runtimes about this vulnerability.
-
-Based on discussions with other runtimes, it seems that crun and youki may have similar security issues and will release a co-ordinated security release along with runc. LXC appears to use the host's `/proc` for all procfs operations, and so is likely not vulnerable to this issue (this is a trade-off -- runc uses the container's procfs to avoid CVE-2016-9962-style attacks).
-
-[CVE-2016-9962]: https://seclists.org/fulldisclosure/2017/Jan/21
-
-### Credits ###
-
-Thanks to Li Fubang (@lifubang from acmcoder.com, CIIC) and Tõnis Tiigi (@tonistiigi from Docker) for both independently discovering this vulnerability, as well as Aleksa Sarai (@cyphar from SUSE) for the original research into this class of security issues and solutions.
-
-Additional thanks go to Tõnis Tiigi for finding some very useful exploit templates for these kinds of race attacks using `docker buildx build`.</description>
-      <guid isPermaLink="false">GHSA-cgrx-mc8f-2prm</guid>
-      <category>HIGH</category>
-      <category>go:github.com/opencontainers/runc</category>
-      <pubDate>Wed, 05 Nov 2025 18:40:40 +0000</pubDate>
-    </item>
-    <item>
-      <title>[HIGH] go:github.com/opencontainers/runc — runc container escape with malicious config due to /dev/console mount and related races (CVE-2025-52565)</title>
-      <link>https://github.com/advisories/GHSA-qw9x-cqr3-wc7r</link>
-      <description>CVE-2025-52565 · CVSS 7.3 (CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:A/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H) · CWE-61, CWE-363
-
-Affected:
-- go/github.com/opencontainers/runc &gt;= 1.0.0-rc3, &lt;= 1.2.7 (patched: 1.2.8)
-- go/github.com/opencontainers/runc &gt;= 1.3.0-rc.1, &lt;= 1.3.2 (patched: 1.3.3)
-- go/github.com/opencontainers/runc &gt;= 1.4.0-rc.1, &lt;= 1.4.0-rc.2 (patched: 1.4.0-rc.3)
-
----
-
-### Impact ###
-This attack is very similar in concept and application to CVE-2025-31133, except that it attacks a similar vulnerability in a different target (namely, the bind-mount of `/dev/pts/$n` to `/dev/console` as configured for all containers that allocate a console). 
-
-In runc version 1.0.0-rc3 and later, due to insufficient checks when bind-mounting `/dev/pts/$n` to `/dev/console` inside the container, an attacker can trick runc into bind-mounting paths which would normally be made read-only or be masked onto a path that the attacker can write to. This happens after `pivot_root(2)`, so this cannot be used to write to host files directly -- however, as with CVE-2025-31133, this can load to denial of service of the host or a container breakout by providing the attacker with a writable copy of `/proc/sysrq-trigger` or `/proc/sys/kernel/core_pattern` (respectively). 
-
-The reason that the attacker can gain write access to these files is because the `/dev/console` bind-mount happens before `maskedPaths` and `readonlyPaths` are applied.
-
-#### Additional Findings ####
-While investigating this issue, runc discovered some other theoretical issues that may or may not be exploitable, as well as taking the opportunity to fix some fairly well-known issues related to consoles.
-
-##### Issue 1: Problematic Usage of `os.Create` #####
-Go provides an `os.Create` function for creating files, which older code in runc (dating back to the original `libcontainer` from the early 2010s) had a tendency to use fairly liberally. `os.Create` implies `O_CREAT|O_TRUNC` but by design it does not apply `O_NOFOLLOW` nor `O_EXCL`, meaning if the target is swapped with a malicious symlink runc can be tricked into truncating host files (which can lead to denial of service attacks, among other concerns). 
-
-Runc conducted an audit of all `os.Create` usages in runc and found some suspicious usages related to device inodes, but based on runc's testing these were not exploitable in practice. Runc now has custom code lints to block any `os.Create` usage in runc, and plan to do a further audit of any other plain `os.*` operation usage throughout runc after this advisory becomes public. 
-
-CVE-2024-45310 was a similar attack but without the `O_TRUNC` component (which resulted in a "Low" severity) -- a similar attack being exploitable would've been much more severe.
-
-##### Issue 2: Malicious `/dev/pts/$n` Inode Attacks (`TIOCGPTPEER`) #####
-The (very) classic API for constructing consoles involves first opening `/dev/ptmx` for reading and writing. This allocates a new pseudo-terminal and the returned file descriptor is the "master" end (which is used by higher-level runtimes to do I/O with the container). 
-
-Traditionally, in order to get the "slave" end, you do `ioctl(ptm, TIOCGPTN)` to get the pseudo-terminal number and then open the file in `/dev/pts/` with the corresponding base-10 decimal number of the number returned by `TIOCGPTN`. The naive way of doing this is vulnerable to very basic race attacks where `/dev/pts/$n` is replaced with a different pseudo-terminal or other malicious file. 
-
-In order to provide a mechanism to mitigate this risk, Aleksa Sarai (@cyphar from SUSE) implemented `TIOCGPTPEER` back in 2017 to provide a race-free way of doing the last `TIOCGPTN` step by opening the peer end of the pseudo-terminal directly. However, at the time it was believed to be too impractical to implement this protection in runc due to its no-monitor-process architecture (unlike runtimes like LXC which made use of `TIOCGPTPEER` almost immediately). While working on this advisory, runc found a way to make `TIOCGPTN` usage on pre-4.13 kernels still safe against race attacks and so have implemented both `TIOCGPTPEER` support as well as safe `TIOCGPTN` support as a fallback. 
-
-Another possible target of attack would be replacing `/dev/ptmx` or `/dev/pts/ptmx` with a different inode and tricking runc into trying to operate on it. This is very similar to the core issue in CVE-2025-31133 and had a similar solution. 
-
-Runc's analysis was that while this attack appears to be potentially problematic in theory, it seems unlikely to actually be exploitable due to how consoles are treated (runc tries to do several pseudo-terminal-specific `ioctl`s and will error out if they fail -- which happens for most other file types). In principle you could imagine a DoS attack using a disconnected NFS handle but it seems impractical to exploit. However, runc felt it prudent to include a solution (and this also provides a safe mechanism to get the source mount for the `/dev/console` bind-mount issue at the beginning of this advisory).
-
-### Patches ###
-This advisory is being published as part of a set of three advisories:
-
-  * CVE-2025-31133
-  * CVE-2025-52881
-  * CVE-2025-52565
-
-The patches fixing this issue have accordingly been combined into a single patchset. The following patches from that patchset resolve the issues in this advisory:
-
- * db19bbed5348 ("internal/sys: add VerifyInode helper")
- * ff94f9991bd3 ("*: switch to safer securejoin.Reopen")
- * 531ef794e4ec ("console: use TIOCGPTPEER when allocating peer PTY")
- * 398955bccb7f ("console: add fallback for pre-TIOCGPTPEER kernels")
- * 9be1dbf4ac67 ("console: avoid trivial symlink attacks for /dev/console")
- * de87203e625c ("console: verify /dev/pts/ptmx before use")
- * 01de9d65dc72 ("rootfs: avoid using os.Create for new device inodes")
- * aee7d3fe355d ("ci: add lint to forbid the usage of os.Create")
-
-runc 1.2.8, 1.3.3, and 1.4.0-rc.3 have been released and all contain fixes for these issues. As per [runc's new release model](https://github.com/opencontainers/runc/blob/v1.4.0-rc.2/RELEASES.md), runc 1.1.x and earlier are no longer supported and thus have not been patched.
-
-[CVE-2025-31133]: https://github.com/opencontainers/runc/security/advisories/GHSA-9493-h29p-rfm2
-[CVE-2025-52565]: https://github.com/opencontainers/runc/security/advisories/GHSA-qw9x-cqr3-wc7r
-[CVE-2025-52881]: https://github.com/opencontainers/runc/security/advisories/GHSA-cgrx-mc8f-2prm
-[RELEASES.md]: https://github.com/opencontainers/runc/blob/v1.4.0-rc.2/RELEASES.md
-
-### Mitigations ###
-* Use containers with user namespaces (with the host root user not mapped into the container's user namespace). This will block most of the most serious aspects of these attacks, as the `procfs` files used for the container breakout use Unix DAC permissions and user namespaced users will not have access to the relevant files. 
-
-An attacker would still be able to bind-mount host paths into the container but if the host uids and gids mapped into the container do not overlap with ordinary users on the host (which is the generally recommended configuration) then the attacker would likely not be able to read or write to most sensitive host files (depending on the Unix DAC permissions of the host files). Note that this is still technically more privilege than an unprivileged user on the host -- because the bind-mount is done by a privileged process, the attacker would be able to get access to directories whose parents may have denied search access (i.e., they may be able to access paths inside a `chmod 700` directory that would normally block them from resolving subpaths). 
-
-Runc would also like to take this opportunity to re-iterate that runc **strongly** recommend all users use user namespaced containers. They have proven to be one of the best security hardening mechanisms against container breakouts, and the kernel applies additional restrictions to user namespaced containers above and beyond the user remapping functionality provided. With the advent of id-mapped mounts (Linux 5.12), there is very little reason to not use user namespaces for most applications. Note that using user namespaces to configure your container does not mean you have to enable unprivileged user namespace creation *inside* the container -- most container runtimes apply a seccomp-bpf profile which blocks `unshare(CLONE_NEWUSER)` inside containers regardless of whether the container itself uses user namespaces. 
-
-Rootless containers can provide even more protection if your configuration can use them -- by having runc itself be an unprivileged process, in general you would expect the impact scope of a runc bug to be less severe as it would only have the privileges afforded to the host user which spawned runc. 
-
- * For non-user namespaced containers, configure all containers you spawn to not permit processes to run with root privileges. In most cases this would require configuring the container to use a non-root user and enabling `noNewPrivileges` to disable any setuid or set-capability binaries. (Note that this is runc's general recommendation for a secure container setup -- it is very difficult, if not impossible, to run an untrusted program with root privileges safely.) If you need to use `ping` in your containers, there is a `net.ipv4.ping_group_range` sysctl that can be used to allow unprivileged users to ping without requiring setuid or set-capability binaries. 
- * Do not run untrusted container images from unknown or unverified sources.
- * The default `containers-selinux` SELinux policy mitigates this issue, as (unlike CVE-2025-31133) the `/dev/console` bind-mount does not get relabeled and so the container process cannot write to the bind-mounted procfs file by default.
-
-   Please note that CVE-2025-52881 allows an attacker to bypass LSM labels, and so this mitigation is not that helpful when considered in combination with CVE-2025-52881.
-
- * The default AppArmor policy used by Docker and Podman does not mitigate this issue (as access to `/dev/console`) is usually permitted. Users could create a custom profile that blocks access to `/dev/console`, but such a profile might break regular containers.
-
-   Please note that CVE-2025-52881 allows an attacker to bypass LSM labels, and so the mitigation provided with a custom profile is not that helpful when considered in combination with CVE-2025-52881.
-
-[CVE-2025-31133]: https://github.com/opencontainers/runc/security/advisories/GHSA-9493-h29p-rfm2
-[CVE-2025-52881]: https://github.com/opencontainers/runc/security/advisories/GHSA-cgrx-mc8f-2prm
-
-### Other Runtimes ###
-As this vulnerability boils down to a fairly easy-to-make logic bug,runc has provided information to other OCI (crun, youki) and non-OCI (LXC) container runtimes about this vulnerability.
-
-Based on discussions with other runtimes, it seems that crun and youki may have similar security issues and will release a co-ordinated security release along with runc. LXC appears to also be vulnerable in some aspects, but [their security stance][lxc-security] is (understandably) that non-user-namespaced containers are fundamentally insecure by design.
-
-[lxc-security]: https://linuxcontainers.org/lxc/security/
-
-### Credits ###
-
-Thanks to Lei Wang (@ssst0n3 from Huawei) and Li Fubang (@lifubang from acmcoder.com, CIIC) for discovering and reporting the main `/dev/console` bind-mount vulnerability, as well as Aleksa Sarai (@cyphar from SUSE) for discovering Issues 1 and 2 and the original research into these classes of issues several years ago.</description>
-      <guid isPermaLink="false">GHSA-qw9x-cqr3-wc7r</guid>
-      <category>HIGH</category>
-      <category>go:github.com/opencontainers/runc</category>
-      <pubDate>Wed, 05 Nov 2025 17:34:49 +0000</pubDate>
-    </item>
-    <item>
-      <title>[HIGH] go:github.com/opencontainers/runc — runc container escape via "masked path" abuse due to mount race conditions (CVE-2025-31133)</title>
-      <link>https://github.com/advisories/GHSA-9493-h29p-rfm2</link>
-      <description>CVE-2025-31133 · CVSS 7.3 (CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:A/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H) · CWE-61, CWE-363
-
-Affected:
-- go/github.com/opencontainers/runc &lt;= 1.2.7 (patched: 1.2.8)
-- go/github.com/opencontainers/runc &gt;= 1.3.0-rc.1, &lt;= 1.3.2 (patched: 1.3.3)
-- go/github.com/opencontainers/runc &gt;= 1.4.0-rc.1, &lt;= 1.4.0-rc.2 (patched: 1.4.0-rc.3)
-
----
-
-### Impact ###  
-The OCI runtime specification has a `maskedPaths` feature that allows for files or directories to be "masked" by placing a mount on top of them to conceal their contents. This is primarily intended to protect against privileged users in non-user-namespaced from being able to write to files or access directories that would either provide sensitive information about the host to containers or allow containers to perform destructive or other privileged operations on the host (examples include `/proc/kcore`, `/proc/timer_list`, `/proc/acpi`, and `/proc/keys`).  
-
-`maskedPaths` can be used to either mask a directory or a file -- directories are masked using a new read-only `tmpfs` instance that is mounted on top of the masked path, while files are masked by bind-mounting the container's `/dev/null` on top of the masked path.  
-
-In all known versions of runc, when using the container's `/dev/null` to mask files, runc would not perform sufficient verification that the source of the bind-mount (i.e., the container's `/dev/null`) was actually a real `/dev/null` inode. While `/dev/null` is usually created by runc when doing container creation, it is possible for an attacker to create a `/dev/null` or modify the `/dev/null` inode created by runc through race conditions with other containers sharing mounts (runc has also verified this attack is possible to exploit using a standard Dockerfile with `docker buildx build` as that also permits triggering parallel execution of containers with custom shared mounts configured).  
-
-This could lead to two separate issues:  
-
-#### Attack 1: Arbitrary Mount Gadget (leading to Host Information Disclosure, Host Denial of Service, or Container Escape) ####  
-By replacing `/dev/null` with a symlink to an attacker-controlled path, an attacker could cause runc to bind-mount an arbitrary source path to a path inside the container. This could lead to:  
-* **Host Denial of Service**: By bind-mounting files such as `/proc/sysrq-trigger`, the attacker can gain access to a read-write version of files which can be destructive to write to (`/proc/sysrq-trigger` would allow an attacker to trigger a kernel panic, shutting down the machine, or causing the machine to freeze without rebooting).  
-* **Container Escape**: By bind-mounting `/proc/sys/kernel/core_pattern`, the attacker can reconfigure a coredump helper -- as kernel upcalls are not namespaced, the configured binary (which could be a container binary or a host binary with a malicious command-line) will run with full privileges on the host system. Thus, the attacker can simply trigger a coredump and gain complete root privileges over the host.  
-
-Note that while `config.json` allows users to bind-mount arbitrary paths (and thus an attacker that can modify `config.json` arbitrarily could gain the same access as this exploit), because `maskedPaths` is applied by almost all higher-level container runtimes (and thus provides a guaranteed mount source) this flaw effectively allows any attacker that can spawn containers (with some degree of control over what kinds of containers are being spawned) to achieve the above goals. 
-
-#### Attack 2: Bypassing `maskedPaths` ####  
-While investigating Attack 1, runc discovered that the runc validation mechanism when bind-mounting `/dev/null` for `maskedPaths` would ignore `ENOENT` errors -- meaning that if an attacker deleted `/dev/null` before runc did the bind-mount, runc would silently skip applying `maskedPaths` for the container. (The original purpose of this `ENOENT`-ignore behaviour was to permit configurations where `maskedPaths` references non-existent files, but runc did not consider that the source path could also not exist in this kind of race-attack scenario.)  
-
-With `maskedPaths` rendered inoperative, an attacker would be able to access sensitive host information from files in `/proc` that would usually be masked (such as `/proc/kcore`). However, note that `/proc/sys` and `/proc/sysrq-trigger` are mounted read-only rather than being masked with files, so this attack variant will not allow the same breakout or host denial of service attacks as in Attack 1. 
-
-### Patches ###  
-This advisory is being published as part of a set of three advisories:  
-* CVE-2025-31133
-* CVE-2025-52881
-* CVE-2025-52565
-
-The patches fixing this issue have accordingly been combined into a single patchset. The following patches from that patchset resolve the issues in this advisory:  
-* db19bbed5348 ("internal/sys: add VerifyInode helper")  
-* 8476df83b534 ("libct: add/use isDevNull, verifyDevNull")  
-* 1a30a8f3d921 ("libct: maskPaths: only ignore ENOENT on mount dest")  
-* 5d7b24240724 ("libct: maskPaths: don't rely on ENOTDIR for mount")  
-
-runc 1.2.8, 1.3.3, and 1.4.0-rc.3 have been released and all contain fixes for these issues. As per [runc's new release model](https://github.com/opencontainers/runc/blob/v1.4.0-rc.2/RELEASES.md), runc 1.1.x and earlier are no longer supported and thus have not been patched.  https://github.com/opencontainers/runc/blob/v1.4.0-rc.2/RELEASES.md  
-
-### Mitigations ###  
-- Use containers with user namespaces (with the host root user not mapped into the container's user namespace). This will block most of the most serious aspects of these attacks, as the `procfs` files used for the container breakout use Unix DAC permissions and user namespaced users will not have access to the relevant files.
-
-  runc would also like to take this opportunity to re-iterate that runc **strongly** recommend all users use user namespaced containers. They have proven to be one of the best security hardening mechanisms against container breakouts, and the kernel applies additional restrictions to user namespaced containers above and beyond the user remapping functionality provided. With the advent of id-mapped mounts (Linux 5.12), there is very little reason to not use user namespaces for most applications. Note that using user namespaces to configure your container does not mean you have to enable unprivileged user namespace creation *inside* the container -- most container runtimes apply a seccomp-bpf profile which blocks `unshare(CLONE_NEWUSER)` inside containers regardless of whether the container itself uses user namespaces.
-
-  Rootless containers can provide even more protection if your configuration can use them -- by having runc itself be an unprivileged process, in general you would expect the impact scope of a runc bug to be less severe as it would only have the privileges afforded to the host user which spawned runc. 
-
-- For non-user namespaced containers, configure all containers you spawn to not permit processes to run with root privileges. In most cases this would require configuring the container to use a non-root user and enabling `noNewPrivileges` to disable any setuid or set-capability binaries. (Note that this is runc's general recommendation for a secure container setup -- it is very difficult, if not impossible, to run an untrusted program with root privileges safely.) If you need to use `ping` in your containers, there is a `net.ipv4.ping_group_range` sysctl that can be used to allow unprivileged users to ping without requiring setuid or set-capability binaries.  
- - Do not run untrusted container images from unknown or unverified sources.  
- - Depending on the configuration of `maskedPaths`, an AppArmor profile (such as the default one applied by higher level runtimes including Docker and Podman) can block write attempts to most of `/proc` and `/sys`. This means that even with a procfs file maliciously bind-mounted to a `maskedPaths` target, all of the targets of `maskedPaths` in the default configuration of runtimes such as Docker or Podman will still not permit write access to said files. However, if a container is configured with a `maskedPaths` that is not protected by AppArmor then the same attack can be carried out. Please note that CVE-2025-52881 allows an attacker to bypass LSM labels, and so this mitigation is not that helpful when considered in combination with CVE-2025-52881.  
- - Based on runc's analysis, SELinux policies have a limited effect when trying to protect against this attack. The reason is that the `/dev/null` bind-mount gets implicitly relabelled with `context=...` set to the container's SELinux context, and thus the container process will have access to the source of the bind-mount even if they otherwise wouldn't.  
-https://github.com/opencontainers/runc/security/advisories/GHSA-cgrx-mc8f-2prm  
-
-### Other Runtimes ###  
-As this vulnerability boils down to a fairly easy-to-make logic bug, runc has provided information to other OCI (crun, youki) and non-OCI (LXC) container runtimes about this vulnerability. Based on discussions with other runtimes, it seems that crun and youki may have similar security issues and will release a coordinated security release along with runc. LXC appears to also be vulnerable in some aspects, but [their security stance](https://linuxcontainers.org/lxc/security/) is (understandably) that non-user-namespaced containers are fundamentally insecure by design.  
-https://linuxcontainers.org/lxc/security/  
-
-### Credits ###  
-Thanks to Lei Wang (@ssst0n3 from Huawei) for finding and reporting the original vulnerability (Attack 1), and Li Fubang (@lifubang from acmcoder.com, CIIC) for discovering another attack vector (Attack 2) based on @ssst0n3's initial findings.</description>
-      <guid isPermaLink="false">GHSA-9493-h29p-rfm2</guid>
-      <category>HIGH</category>
-      <category>go:github.com/opencontainers/runc</category>
-      <pubDate>Wed, 05 Nov 2025 16:37:15 +0000</pubDate>
     </item>
   </channel>
 </rss>
