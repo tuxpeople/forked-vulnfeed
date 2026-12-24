@@ -7,7 +7,7 @@
     <atom:link href="https://tuxpeople.github.io/forked-vulnfeed/feed.xml" rel="self"/>
     <docs>http://www.rssboard.org/rss-specification</docs>
     <generator>python-feedgen</generator>
-    <lastBuildDate>Wed, 23 Dec 2026 11:16:19 +0000</lastBuildDate>
+    <lastBuildDate>Thu, 24 Dec 2026 11:15:06 +0000</lastBuildDate>
     <item>
       <title>[MEDIUM] containerd/containerd — containerd: excessive resource consumption when pulling an image with repetitive manifests (CVE-2026-156994)</title>
       <link>https://github.com/containerd/containerd/security/advisories/GHSA-pg7v-24wh-2qrv</link>
@@ -4056,6 +4056,23 @@ If you have any questions or comments about this advisory:&#13;
       <pubDate>Fri, 31 Jul 2026 00:00:16 +0000</pubDate>
     </item>
     <item>
+      <title>[MEDIUM] go:helm.sh/helm/v3 — Helm Files.Lines can fail chart rendering when a chart file is empty (CVE-2026-63308)</title>
+      <link>https://github.com/advisories/GHSA-5gjx-96wq-c8r2</link>
+      <description>CVE-2026-63308 · CVSS 4.3 (CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:L) · CWE-129
+
+Affected:
+- go/helm.sh/helm/v3 &gt;= 3.13.0-rc.1, &lt; 3.21.4 (patched: 3.21.4)
+- go/helm.sh/helm/v4 &gt;= 4.0.0-alpha.1, &lt; 4.3.0-rc.1 (patched: 4.3.0)
+
+---
+
+Helm through 4.2.3, fixed in commit ba6c9a2, contains a denial of service vulnerability in the Files.Lines template helper in pkg/engine/files.go that allows attackers to trigger an index out of range panic by including zero-length byte slices in chart files. Attackers can include empty files in Helm charts to cause deterministic render failures across template, install, upgrade, lint, and SDK Engine.Render operations.</description>
+      <guid isPermaLink="false">GHSA-5gjx-96wq-c8r2</guid>
+      <category>MEDIUM</category>
+      <category>go:helm.sh/helm/v3</category>
+      <pubDate>Fri, 17 Jul 2026 18:31:27 +0000</pubDate>
+    </item>
+    <item>
       <title>[MEDIUM] go:github.com/k3s-io/k3s — K3s: ZIP Archive Path Traversal Vulnerability in etcd Snapshot Decompression (CVE-2026-54250)</title>
       <link>https://github.com/advisories/GHSA-jxr7-mqhw-9p98</link>
       <description>CVE-2026-54250 · CVSS 5.8 (CVSS:3.1/AV:L/AC:L/PR:H/UI:R/S:U/C:N/I:H/A:H) · CWE-22
@@ -7107,81 +7124,6 @@ To report a security issue in containerd:
       <category>MEDIUM</category>
       <category>go:github.com/containerd/containerd</category>
       <pubDate>Thu, 06 Nov 2025 23:32:23 +0000</pubDate>
-    </item>
-    <item>
-      <title>[HIGH] go:github.com/containerd/containerd — containerd affected by a local privilege escalation via wide permissions on CRI directory (CVE-2024-25621)</title>
-      <link>https://github.com/advisories/GHSA-pwhc-rpq9-4c8w</link>
-      <description>CVE-2024-25621 · CVSS 7.3 (CVSS:3.1/AV:L/AC:L/PR:L/UI:R/S:U/C:H/I:H/A:H) · CWE-279
-
-Affected:
-- go/github.com/containerd/containerd &lt; 1.7.29 (patched: 1.7.29)
-- go/github.com/containerd/containerd/v2 &lt; 2.0.7 (patched: 2.0.7)
-- go/github.com/containerd/containerd/v2 &gt;= 2.1.0-beta.0, &lt; 2.1.5 (patched: 2.1.5)
-- go/github.com/containerd/containerd/v2 &gt;= 2.2.0-beta.0, &lt; 2.2.0 (patched: 2.2.0)
-
----
-
-### Impact
-
-An overly broad default permission vulnerability was found in containerd.
-
-- `/var/lib/containerd` was created with the permission bits 0o711, while it should be created with 0o700
-  - Allowed local users on the host to potentially access the metadata store and the content store
-- `/run/containerd/io.containerd.grpc.v1.cri` was created with 0o755, while it should be created with 0o700
-  - Allowed local users on the host to potentially access the contents of Kubernetes local volumes. The contents of volumes might include setuid binaries, which could allow a local user on the host to elevate privileges on the host.
-- `/run/containerd/io.containerd.sandbox.controller.v1.shim` was created with 0o711, while it should be created with 0o700
-
-The directory paths may differ depending on the daemon configuration.
-When the `temp` directory path is specified in the daemon configuration, that directory was also created with 0o711, while it should be created with 0o700.
-
-### Patches
-
-This bug has been fixed in the following containerd versions:
-
-* 2.2.0
-* 2.1.5
-* 2.0.7
-* 1.7.29
-
-Users should update to these versions to resolve the issue.
-These updates automatically change the permissions of the existing directories.
-
-&gt; [!NOTE]
-&gt;
-&gt; `/run/containerd` and `/run/containerd/io.containerd.runtime.v2.task` are still created with 0o711.
-&gt; This is an expected behavior for supporting userns-remapped containers.
-
-### Workarounds
-
-The system administrator on the host can manually chmod the directories to not 
-have group or world accessible permisisons:
-
-```
-chmod 700 /var/lib/containerd
-chmod 700 /run/containerd/io.containerd.grpc.v1.cri
-chmod 700 /run/containerd/io.containerd.sandbox.controller.v1.shim
-```
-
-An alternative mitigation would be to run containerd in [rootless mode](https://github.com/containerd/containerd/blob/main/docs/rootless.md).
-
-### Credits
-
-The containerd project would like to thank David Leadbeater for responsibly disclosing this issue in accordance with the [containerd security policy](https://github.com/containerd/project/blob/main/SECURITY.md).
-
-### For more information
-
-If you have any questions or comments about this advisory:
-
-* Open an issue in [containerd](https://github.com/containerd/containerd/issues/new/choose)
-* Email us at [security@containerd.io](mailto:security@containerd.io)
-
-To report a security issue in containerd:
-
-* [Report a new vulnerability](https://github.com/containerd/containerd/security/advisories/new)</description>
-      <guid isPermaLink="false">GHSA-pwhc-rpq9-4c8w</guid>
-      <category>HIGH</category>
-      <category>go:github.com/containerd/containerd</category>
-      <pubDate>Thu, 06 Nov 2025 15:12:08 +0000</pubDate>
     </item>
   </channel>
 </rss>
